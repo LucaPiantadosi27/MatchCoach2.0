@@ -26,6 +26,23 @@ async function bootstrap() {
 
   app.useGlobalFilters(new AllExceptionsFilter());
 
+  const server = app.getHttpAdapter().getInstance();
+  server.get('/', (req: any, res: any) => {
+    res.json({
+      name: 'MatchCoach-AI API',
+      status: 'running',
+      environment: process.env.NODE_ENV,
+      prefix: '/api',
+      endpoints: {
+        auth: '/api/auth',
+        schemes: '/api/schemes',
+        videos: '/api/videos',
+        assistant: '/api/assistant',
+        health: '/api/health',
+      },
+    });
+  });
+
   app.setGlobalPrefix('api');
 
   const port = process.env.PORT ?? 3000;

@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { AppController } from './app.controller';
 import { AppConfigModule } from './config/config.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { AuthModule } from './auth/auth.module';
@@ -27,5 +28,6 @@ import { VideoModule } from './video/video.module';
     AssistantModule,
     VideoModule,
   ],
+  controllers: [AppController],
 })
 export class AppModule {}
