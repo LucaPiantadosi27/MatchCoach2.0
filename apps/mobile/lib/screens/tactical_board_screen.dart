@@ -1,403 +1,928 @@
-import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../models/board_state.dart';
-import '../painters/futsal_court_painter.dart';
-import '../providers/board_provider.dart';
-import '../providers/recording_provider.dart';
-import 'tactical_chat_screen.dart';
+import 'package:go_router/go_router.dart';
+import 'package:matchcoach_mobile/core/theme.dart';
+import 'package:matchcoach_mobile/features/auth/providers/auth_providers.dart';
+import 'package:matchcoach_mobile/features/tactical_board/data/models/board_state.dart';
+import 'package:matchcoach_mobile/features/tactical_board/data/models/drawing_path.dart';
+import 'package:matchcoach_mobile/features/tactical_board/data/recording_repository.dart';
+import 'package:matchcoach_mobile/features/tactical_board/presentation/widgets/drawing_painter.dart';
+import 'package:matchcoach_mobile/features/tactical_board/presentation/widgets/draggable_equipment.dart';
+import 'package:matchcoach_mobile/features/tactical_board/presentation/widgets/draggable_player.dart';
+import 'package:matchcoach_mobile/features/tactical_board/presentation/widgets/field_painter.dart';
+import 'package:matchcoach_mobile/features/tactical_board/presentation/widgets/grid_painter.dart';
+import 'package:matchcoach_mobile/features/tactical_board/presentation/widgets/sidebar_panel.dart';
+import 'package:matchcoach_mobile/features/tactical_board/providers/board_provider.dart';
+import 'package:matchcoach_mobile/features/tactical_board/providers/recording_provider.dart';
+import 'package:matchcoach_mobile/features/tactical_board/providers/sidebar_provider.dart';
+import 'package:matchcoach_mobile/features/tactical_board/services/export_service.dart';
+import 'dart:async';
 
 class TacticalBoardScreen extends ConsumerStatefulWidget {
   const TacticalBoardScreen({super.key});
 
   @override
-  ConsumerState<TacticalBoardScreen> createState() => _TacticalBoardScreenState();
+  ConsumerState<TacticalBoardScreen> createState() => _TacticalBoardPageState();
 }
 
-class _TacticalBoardScreenState extends ConsumerState<TacticalBoardScreen> {
-  String? _draggedPlayerId;
-  bool _isDrawing = false;
+class _TacticalBoardPageState extends ConsumerState<TacticalBoardScreen> {
+  DrawingPath? _currentPath;
+  Timer? _recordingTimer;
+  final GlobalKey _snapshotKey = GlobalKey();
 
-  double get _playerHitRadius => 0.04; // normalized
+  @override
+  void dispose() {
+    _recordingTimer?.cancel();
+    super.dispose();
+  }
 
-  String? _findPlayerAt(Point norm) {
-    final players = ref.read(boardProvider).players;
-    for (final p in players) {
-      final dx = p.x - norm.x;
-      final dy = p.y - norm.y;
-      if (sqrt(dx * dx + dy * dy) <= _playerHitRadius) {
-        return p.id;
-      }
+  void _onPanStart(DragStartDetails details, BoxConstraints constraints) {
+    final mode = ref.read(interactionModeProvider);
+    if (mode != InteractionMode.draw) return;
+
+    final x = details.localPosition.dx / constraints.maxWidth;
+    final y = details.localPosition.dy / constraints.maxHeight;
+
+    setState(() {
+      _currentPath = DrawingPath(
+        points: [Offset(x, y)],
+        lineStyle: ref.read(selectedLineStyleProvider),
+        color: ref.read(selectedColorProvider),
+        strokeWidth: ref.read(selectedStrokeWidthProvider),
+        hasArrow: ref.read(hasArrowProvider),
+      );
+    });
+  }
+
+  void _onPanUpdate(DragUpdateDetails details, BoxConstraints constraints) {
+    if (_currentPath == null) return;
+
+    final x = details.localPosition.dx / constraints.maxWidth;
+    final y = details.localPosition.dy / constraints.maxHeight;
+
+    setState(() {
+      _currentPath = DrawingPath(
+        points: [..._currentPath!.points, Offset(x, y)],
+        lineStyle: _currentPath!.lineStyle,
+        color: _currentPath!.color,
+        strokeWidth: _currentPath!.strokeWidth,
+        hasArrow: _currentPath!.hasArrow,
+      );
+    });
+  }
+
+  void _onPanEnd(DragEndDetails details) {
+    if (_currentPath != null && _currentPath!.points.length > 1) {
+      ref.read(boardProvider.notifier).addPath(_currentPath!);
     }
-    return null;
+    setState(() {
+      _currentPath = null;
+    });
   }
 
-  Point _toNorm(Offset local, Size size) {
-    return Point(
-      (local.dx / size.width).clamp(0.0, 1.0),
-      (local.dy / size.height).clamp(0.0, 1.0),
-    );
-  }
-
-  void _onPanStart(DragStartDetails details, Size size) {
-    final rec = ref.read(recordingProvider);
-    if (rec.isPlaying) return;
-
-    final tool = rec.isRecording ? 'select' : ref.read(drawToolProvider);
-    final norm = _toNorm(details.localPosition, size);
-
-    if (tool == 'select') {
-      final id = _findPlayerAt(norm);
-      if (id != null) {
-        ref.read(selectedPlayerProvider.notifier).state = id;
-        _draggedPlayerId = id;
-      } else {
-        ref.read(selectedPlayerProvider.notifier).state = null;
-      }
-    } else {
-      _isDrawing = true;
-      ref.read(boardProvider.notifier).startPath(tool, norm);
-    }
-  }
-
-  void _onPanUpdate(DragUpdateDetails details, Size size) {
-    final rec = ref.read(recordingProvider);
-    if (rec.isPlaying) return;
-
-    final norm = _toNorm(details.localPosition, size);
-
-    if (_draggedPlayerId != null) {
-      ref.read(boardProvider.notifier).movePlayer(_draggedPlayerId!, norm.x, norm.y);
-      return;
-    }
-
-    if (_isDrawing) {
-      ref.read(boardProvider.notifier).addPointToLastPath(norm);
-    }
-  }
-
-  void _onPanEnd(DragEndDetails _) {
-    _draggedPlayerId = null;
-    _isDrawing = false;
-  }
-
-  void _rotateSelected(int delta) {
-    final id = ref.read(selectedPlayerProvider);
-    if (id == null) return;
-    final player = ref.read(boardProvider).players.firstWhere((p) => p.id == id);
-    ref.read(boardProvider.notifier).rotatePlayer(id, player.rotation + delta);
-  }
-
-  String _formatTime(int ms) {
-    final totalSeconds = ms ~/ 1000;
-    final minutes = totalSeconds ~/ 60;
-    final seconds = totalSeconds % 60;
-    final centi = (ms % 1000) ~/ 10;
-    return '${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}.${centi.toString().padLeft(2, '0')}';
-  }
+  /// Breakpoint: below this width we use mobile layout
+  static const double _mobileBreakpoint = 768;
 
   @override
   Widget build(BuildContext context) {
-    final board = ref.watch(boardProvider);
-    final rec = ref.watch(recordingProvider);
-    final tool = ref.watch(drawToolProvider);
-    final selectedId = ref.watch(selectedPlayerProvider);
-
-    final isPlaying = rec.isPlaying;
-    final displayed = isPlaying && rec.recording != null
-        ? rec.recording!.interpolateAt(board, rec.playbackTime)
-        : board;
+    final boardState = ref.watch(boardProvider);
+    final mode = ref.watch(interactionModeProvider);
+    final selectedColor = ref.watch(selectedColorProvider);
+    final screenWidth = MediaQuery.of(context).size.width;
+    final isMobile = screenWidth < _mobileBreakpoint;
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('MatchCoach — Lavagna tattica'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.chat_bubble_outline),
-            tooltip: 'Assistente tattico',
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => const TacticalChatScreen(),
+      appBar: isMobile
+          ? AppBar(
+              leading: Builder(
+                builder: (ctx) => IconButton(
+                  icon: const Icon(Icons.menu_rounded),
+                  onPressed: () => Scaffold.of(ctx).openDrawer(),
+                  tooltip: 'Menu',
+                ),
               ),
-            ),
-          ),
-          IconButton(
-            icon: const Icon(Icons.save),
-            tooltip: 'Salva schema',
-            onPressed: () => _saveScheme(context, displayed),
-          ),
-          IconButton(
-            icon: const Icon(Icons.undo),
-            tooltip: 'Annulla disegno',
-            onPressed: rec.isRecording || rec.isPlaying
-                ? null
-                : () => ref.read(boardProvider.notifier).undo(),
-          ),
-          IconButton(
-            icon: const Icon(Icons.clear),
-            tooltip: 'Cancella disegni',
-            onPressed: rec.isRecording || rec.isPlaying
-                ? null
-                : () => ref.read(boardProvider.notifier).clearPaths(),
-          ),
-        ],
-      ),
-      body: Column(
-        children: [
-          Expanded(
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final maxWidth = constraints.maxWidth;
-                final maxHeight = constraints.maxHeight;
-                // Futsal aspect: 20m x 40m => width/height = 0.5
-                double width = maxWidth;
-                double height = width / 0.5;
-                if (height > maxHeight) {
-                  height = maxHeight;
-                  width = height * 0.5;
-                }
-                final size = Size(width, height);
-
-                return Center(
-                  child: SizedBox(
-                    width: width,
-                    height: height,
-                    child: ClipRect(
-                      child: GestureDetector(
-                        onPanStart: (d) => _onPanStart(d, size),
-                        onPanUpdate: (d) => _onPanUpdate(d, size),
-                        onPanEnd: _onPanEnd,
-                        child: CustomPaint(
-                          painter: FutsalCourtPainter(
-                            displayed,
-                            selectedPlayerId: isPlaying ? null : selectedId,
+              title: Text(
+                boardState.name,
+                style: const TextStyle(fontSize: 16),
+                overflow: TextOverflow.ellipsis,
+              ),
+              actions: [
+                _buildMobileRecordingButton(context, boardState),
+                ..._buildAppBarActions(context, boardState),
+              ],
+            )
+          : null,
+      drawer: isMobile
+          ? Drawer(
+              width: 280,
+              child: SafeArea(
+                child: Column(
+                  children: [
+                    // Drawer header with back button
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      child: Row(
+                        children: [
+                          IconButton(
+                            icon: const Icon(Icons.arrow_back_rounded),
+                            onPressed: () {
+                              Navigator.of(context).pop(); // close drawer
+                              context.go('/home');
+                            },
+                            tooltip: 'Torna alla Home',
                           ),
-                          size: size,
-                        ),
+                          const Expanded(
+                            child: Text(
+                              'MatchCoach-AI',
+                              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.close_rounded),
+                            onPressed: () => Navigator.of(context).pop(),
+                          ),
+                        ],
                       ),
                     ),
-                  ),
+                    const Divider(height: 1),
+                    const Expanded(child: SidebarPanel()),
+                  ],
+                ),
+              ),
+            )
+          : null,
+      body: isMobile
+          ? _buildMobileLayout(context, boardState, mode, selectedColor)
+          : _buildDesktopLayout(context, boardState, mode, selectedColor),
+    );
+  }
+
+  List<Widget> _buildAppBarActions(BuildContext context, boardState) {
+    final recordingState = ref.watch(recordingProvider);
+    final screenWidth = MediaQuery.of(context).size.width;
+    final isMobile = screenWidth < _mobileBreakpoint;
+    
+    return [
+          // Recording controls (ONLY on desktop - mobile has them in title)
+          if (!isMobile && recordingState == RecordingState.idle)
+            IconButton(
+              icon: const Icon(Icons.fiber_manual_record, color: Colors.red),
+              tooltip: 'Inizia Registrazione',
+              onPressed: () {
+                ref.read(recordingProvider.notifier).startRecording();
+                _recordingTimer = Timer.periodic(
+                  const Duration(milliseconds: 100),
+                  (_) => ref.read(recordingProvider.notifier).recordFrame(),
                 );
               },
             ),
+          if (!isMobile && recordingState == RecordingState.recording)
+            IconButton(
+              icon: const Icon(Icons.stop, color: Colors.red),
+              tooltip: 'Ferma Registrazione',
+              onPressed: () {
+                _recordingTimer?.cancel();
+                ref.read(recordingProvider.notifier).stopRecording();
+              },
+            ),
+          if (!isMobile && recordingState == RecordingState.recording)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(
+                color: Colors.red,
+                borderRadius: BorderRadius.circular(4),
+              ),
+              child: const Text(
+                'REC',
+                style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+              ),
+            ),
+          IconButton(
+            icon: const Icon(Icons.undo),
+            tooltip: 'Annulla ultima azione',
+            onPressed: () => ref.read(boardProvider.notifier).undo(),
           ),
-          _buildControls(context, tool, selectedId, rec),
+          IconButton(
+            icon: const Icon(Icons.restart_alt_rounded),
+            tooltip: 'Ripristina posizioni di partenza',
+            onPressed: () => _confirmResetPlayers(context),
+          ),
+          IconButton(
+            icon: const Icon(Icons.photo_camera_rounded),
+            tooltip: 'Snapshot campo (PNG)',
+            onPressed: () => _captureSnapshot(boardState.name),
+          ),
+        ];
+  }
+
+  Widget _buildMobileLayout(
+    BuildContext context,
+    boardState,
+    InteractionMode mode,
+    Color selectedColor,
+  ) {
+    return Container(
+      color: Colors.black,
+      child: RotatedBox(
+        quarterTurns: 1,
+        child: _buildField(boardState),
+      ),
+    );
+  }
+
+  /// Mobile recording button - LARGE and VISIBLE for touch
+  Widget _buildMobileRecordingButton(BuildContext context, BoardState boardState) {
+    final recordingState = ref.watch(recordingProvider);
+    final isNewScheme = ref.watch(isNewSchemeProvider);
+    final isRecording = recordingState == RecordingState.recording;
+    final stepCount = ref.watch(recordingStepCountProvider);
+
+    if (!isNewScheme) return const SizedBox.shrink();
+
+    if (isRecording) {
+      // Recording mode: STEP button + STOP button
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          // STEP button - large and orange
+          Material(
+            color: Colors.transparent,
+            child: InkWell(
+              onTap: () => ref.read(recordingProvider.notifier).addStep(),
+              borderRadius: BorderRadius.circular(8),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(colors: [Color(0xFFF9A826), Color(0xFFF57C00)]),
+                  borderRadius: BorderRadius.circular(8),
+                  boxShadow: [
+                    BoxShadow(color: const Color(0xFFF57C00).withValues(alpha: 0.4), blurRadius: 8, offset: const Offset(0, 2)),
+                  ],
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.add_circle, color: Colors.white, size: 18),
+                    const SizedBox(width: 4),
+                    Text('STEP ${stepCount + 1}', style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          // STOP button - large and red
+          Material(
+            color: Colors.transparent,
+            child: InkWell(
+              onTap: () {
+                if (mounted) {
+                  _handleMobileStopRecording(context, boardState);
+                }
+              },
+              borderRadius: BorderRadius.circular(8),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(colors: [Color(0xFFE53935), Color(0xFFB71C1C)]),
+                  borderRadius: BorderRadius.circular(8),
+                  boxShadow: [
+                    BoxShadow(color: const Color(0xFFB71C1C).withValues(alpha: 0.4), blurRadius: 8, offset: const Offset(0, 2)),
+                  ],
+                ),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.stop_circle, color: Colors.white, size: 18),
+                    SizedBox(width: 4),
+                    Text('STOP', style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+
+    // Idle mode: START button
+    final hasRecording = boardState.recording != null;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: hasRecording ? null : () {
+          ref.read(recordingProvider.notifier).startRecording();
+          _recordingTimer = Timer.periodic(
+            const Duration(milliseconds: 100),
+            (_) => ref.read(recordingProvider.notifier).recordFrame(),
+          );
+        },
+        borderRadius: BorderRadius.circular(8),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          decoration: BoxDecoration(
+            color: hasRecording ? const Color(0xFF388E3C) : const Color(0xFFB71C1C),
+            borderRadius: BorderRadius.circular(8),
+            boxShadow: hasRecording ? null : [
+              BoxShadow(color: const Color(0xFFB71C1C).withValues(alpha: 0.4), blurRadius: 8, offset: const Offset(0, 2)),
+            ],
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                hasRecording ? Icons.check_circle : Icons.fiber_manual_record,
+                color: Colors.white,
+                size: 18,
+              ),
+              const SizedBox(width: 4),
+              Text(
+                hasRecording ? 'SALVATO' : 'REC',
+                style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _captureSnapshot(String fileName) async {
+    await ExportService.downloadSnapshot(
+      _snapshotKey,
+      context,
+      fileName: fileName,
+      ref: ref,
+    );
+  }
+
+  Future<void> _confirmResetPlayers(BuildContext context) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Ripristina posizioni'),
+        content: const Text(
+          'Le pedine torneranno alle posizioni di partenza.\nI disegni e le attrezzature rimarranno invariati.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Annulla'),
+          ),
+          ElevatedButton.icon(
+            onPressed: () => Navigator.pop(ctx, true),
+            icon: const Icon(Icons.restart_alt_rounded, size: 18),
+            label: const Text('Ripristina'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.orange,
+              foregroundColor: Colors.white,
+            ),
+          ),
         ],
       ),
     );
+    if (confirmed == true) {
+      ref.read(boardProvider.notifier).resetPlayers();
+    }
   }
 
-  Widget _buildControls(
-    BuildContext context,
-    String tool,
-    String? selectedId,
-    RecordingState rec,
-  ) {
-    final playerSelected = selectedId != null;
-    return Container(
-      color: Theme.of(context).colorScheme.surfaceContainerHighest,
-      padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
-      child: SafeArea(
-        child: Column(
+  Future<void> _handleMobileStopRecording(BuildContext context, BoardState boardState) async {
+    _recordingTimer?.cancel();
+    final recording = ref.read(recordingProvider.notifier).stopRecording();
+    final updatedBoardState = boardState.copyWith(recording: recording);
+    ref.read(boardProvider.notifier).updateState(updatedBoardState);
+
+    if (!mounted) {
+      debugPrint('❌ Widget not mounted, cannot show dialog');
+      return;
+    }
+
+    debugPrint('✅ Showing save dialog for recording: ${recording.duration}s');
+
+    final TextEditingController nameController = TextEditingController(
+      text: 'Schema ${DateTime.now().day}/${DateTime.now().month} ${DateTime.now().hour}:${DateTime.now().minute}',
+    );
+
+    final String? name = await showDialog<String>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('💾 Salva Schema', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+        contentPadding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+        content: Column(
           mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: AppTheme.accentGreen.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: AppTheme.accentGreen.withValues(alpha: 0.3)),
+              ),
               child: Row(
                 children: [
-                  _ToolButton(
-                    icon: Icons.pan_tool,
-                    label: 'Seleziona',
-                    selected: tool == 'select',
-                    onPressed: rec.isPlaying
-                        ? null
-                        : () => ref.read(drawToolProvider.notifier).state = 'select',
-                  ),
-                  _ToolButton(
-                    icon: Icons.show_chart,
-                    label: 'Linea',
-                    selected: tool == 'line',
-                    onPressed: rec.isPlaying
-                        ? null
-                        : () => ref.read(drawToolProvider.notifier).state = 'line',
-                  ),
-                  _ToolButton(
-                    icon: Icons.arrow_forward,
-                    label: 'Freccia',
-                    selected: tool == 'arrow',
-                    onPressed: rec.isPlaying
-                        ? null
-                        : () => ref.read(drawToolProvider.notifier).state = 'arrow',
-                  ),
-                  _ToolButton(
-                    icon: Icons.gesture,
-                    label: 'Freehand',
-                    selected: tool == 'freehand',
-                    onPressed: rec.isPlaying
-                        ? null
-                        : () => ref.read(drawToolProvider.notifier).state = 'freehand',
+                  const Icon(Icons.timer, color: AppTheme.accentGreen, size: 20),
+                  const SizedBox(width: 8),
+                  Text(
+                    'Durata: ${recording.duration.toStringAsFixed(1)}s',
+                    style: const TextStyle(color: AppTheme.accentGreen, fontWeight: FontWeight.w600, fontSize: 14),
                   ),
                 ],
               ),
             ),
-            if (playerSelected && !rec.isPlaying) ...[
-              const SizedBox(height: 8),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
+            const SizedBox(height: 16),
+            TextField(
+              controller: nameController,
+              decoration: InputDecoration(
+                labelText: 'Nome schema',
+                hintText: 'Es: Schema 4-2',
+                prefixIcon: const Icon(Icons.edit, size: 20),
+                filled: true,
+                fillColor: Colors.white.withValues(alpha: 0.05),
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+              ),
+              autofocus: true,
+              style: const TextStyle(fontSize: 16),
+            ),
+          ],
+        ),
+        actions: [
+          SizedBox(
+            height: 44,
+            child: TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Annulla', style: TextStyle(fontSize: 15)),
+            ),
+          ),
+          SizedBox(
+            height: 44,
+            child: ElevatedButton.icon(
+              onPressed: () => Navigator.pop(dialogContext, nameController.text),
+              icon: const Icon(Icons.save, size: 18),
+              label: const Text('Salva', style: TextStyle(fontSize: 15)),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppTheme.accentGreen,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (name != null && name.isNotEmpty && context.mounted) {
+      final user = ref.read(userProvider).valueOrNull;
+      if (user == null) return;
+      
+      // Show loading indicator
+      showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (context) => const Center(child: CircularProgressIndicator()),
+      );
+      
+      try {
+        await ref.read(recordingRepositoryProvider).saveRecording(
+          userId: user.id,
+          name: name,
+          recording: updatedBoardState.recording!,
+        );
+        await ref.read(userProvider).valueOrNull?.incrementSchemesCount();
+        ref.invalidate(userRecordingsProvider);
+        
+        // Hide loading
+        if (context.mounted) Navigator.pop(context);
+        
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Row(
                 children: [
-                  TextButton.icon(
-                    icon: const Icon(Icons.rotate_left),
-                    label: const Text('-45°'),
-                    onPressed: () => _rotateSelected(-45),
-                  ),
-                  TextButton.icon(
-                    icon: const Icon(Icons.rotate_right),
-                    label: const Text('+45°'),
-                    onPressed: () => _rotateSelected(45),
-                  ),
-                  TextButton.icon(
-                    icon: const Icon(Icons.delete),
-                    label: const Text('Rimuovi'),
-                    onPressed: () {
-                      ref.read(boardProvider.notifier).removePlayer(selectedId);
-                      ref.read(selectedPlayerProvider.notifier).state = null;
+                  const Icon(Icons.check_circle, color: Colors.white),
+                  const SizedBox(width: 12),
+                  const Expanded(child: Text('Schema salvato!')),
+                ],
+              ),
+              backgroundColor: AppTheme.accentGreen,
+              behavior: SnackBarBehavior.floating,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            ),
+          );
+          ref.read(boardProvider.notifier).clearRecording();
+        }
+      } catch (e) {
+        // Hide loading
+        if (context.mounted) Navigator.pop(context);
+        
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Row(
+                children: [
+                  const Icon(Icons.error, color: Colors.white),
+                  const SizedBox(width: 12),
+                  Expanded(child: Text('Errore: $e')),
+                ],
+              ),
+              backgroundColor: Colors.red,
+              behavior: SnackBarBehavior.floating,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            ),
+          );
+        }
+      }
+    } else {
+      ref.read(boardProvider.notifier).clearRecording();
+    }
+  }
+
+  // ignore: unused_element
+  void _showLineStylePicker(BuildContext context) {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Stile Linea', style: TextStyle(fontSize: 16)),
+        content: SizedBox(
+          width: 300,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // Line styles grid
+              GridView.count(
+                shrinkWrap: true,
+                crossAxisCount: 4,
+                mainAxisSpacing: 8,
+                crossAxisSpacing: 8,
+                children: LineStyle.values.map((style) {
+                  final isSelected = ref.read(selectedLineStyleProvider) == style;
+                  return InkWell(
+                    onTap: () {
+                      ref.read(selectedLineStyleProvider.notifier).state = style;
+                      Navigator.pop(context);
                     },
+                    borderRadius: BorderRadius.circular(8),
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: isSelected ? Colors.green.withValues(alpha: 0.2) : Colors.grey.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: isSelected ? Colors.green : Colors.grey.shade300,
+                          width: isSelected ? 2 : 1,
+                        ),
+                      ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          _getLineStyleIcon(style),
+                          const SizedBox(height: 2),
+                          Text(
+                            _getLineStyleName(style),
+                            style: TextStyle(
+                              fontSize: 8,
+                              color: isSelected ? Colors.green : Colors.grey.shade700,
+                              fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                            ),
+                            textAlign: TextAlign.center,
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }).toList(),
+              ),
+              const SizedBox(height: 16),
+              // Stroke width slider
+              Row(
+                children: [
+                  const Icon(Icons.line_weight, size: 16, color: Colors.grey),
+                  const SizedBox(width: 8),
+                  const Text('Spessore:', style: TextStyle(fontSize: 12)),
+                  Expanded(
+                    child: StatefulBuilder(
+                      builder: (context, setSliderState) {
+                        var strokeWidth = ref.read(selectedStrokeWidthProvider);
+                        return Slider(
+                          value: strokeWidth,
+                          min: 1.0,
+                          max: 10.0,
+                          divisions: 9,
+                          label: strokeWidth.toStringAsFixed(0),
+                          onChanged: (value) {
+                            setSliderState(() {});
+                            ref.read(selectedStrokeWidthProvider.notifier).state = value;
+                          },
+                        );
+                      },
+                    ),
                   ),
                 ],
+              ),
+              // Arrow toggle
+              StatefulBuilder(
+                builder: (context, setToggleState) {
+                  var hasArrow = ref.read(hasArrowProvider);
+                  return SwitchListTile(
+                    title: const Text('Freccia direzionale', style: TextStyle(fontSize: 13)),
+                    secondary: const Icon(Icons.arrow_forward, size: 18),
+                    value: hasArrow,
+                    dense: true,
+                    onChanged: (value) {
+                      setToggleState(() {});
+                      ref.read(hasArrowProvider.notifier).state = value;
+                    },
+                  );
+                },
               ),
             ],
-            const SizedBox(height: 8),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                FilledButton.icon(
-                  onPressed: rec.isPlaying
-                      ? null
-                      : () => _addPlayer('A'),
-                  icon: const Icon(Icons.person_add),
-                  label: const Text('A'),
-                ),
-                const SizedBox(width: 8),
-                FilledButton.icon(
-                  onPressed: rec.isPlaying
-                      ? null
-                      : () => _addPlayer('B'),
-                  icon: const Icon(Icons.person_add),
-                  label: const Text('B'),
-                ),
-              ],
-            ),
-            const Divider(),
-            _buildRecordingControls(rec),
-          ],
+          ),
         ),
       ),
     );
   }
 
-  Widget _buildRecordingControls(RecordingState rec) {
-    final hasRecording = rec.recording != null;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
+  Widget _getLineStyleIcon(LineStyle style) {
+    // Simple visual representation of each line style
+    return CustomPaint(
+      size: const Size(24, 12),
+      painter: _LineStylePreviewPainter(style),
+    );
+  }
+
+  String _getLineStyleName(LineStyle style) {
+    switch (style) {
+      case LineStyle.solid: return 'Solida';
+      case LineStyle.dashed: return 'Tratteg.';
+      case LineStyle.dotted: return 'Punteg.';
+      case LineStyle.dashDot: return '— •';
+      case LineStyle.dashDotDot: return '— ••';
+      case LineStyle.wavy: return 'Ondulata';
+      case LineStyle.arrow: return 'Freccia';
+      case LineStyle.doubleArrow: return '⇄';
+      case LineStyle.curved: return 'Curva';
+      case LineStyle.zigzag: return 'Zigzag';
+      case LineStyle.thick: return 'Larga';
+      case LineStyle.highlighter: return 'Evid.';
+    }
+  }
+
+  Widget _buildDesktopLayout(
+    BuildContext context,
+    boardState,
+    InteractionMode mode,
+    Color selectedColor,
+  ) {
+    final sidebarVisible = ref.watch(sidebarVisibleProvider);
+    
+    return Row(
       children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            if (!rec.isRecording)
-              FilledButton.tonalIcon(
-                onPressed: hasRecording
-                    ? null
-                    : () => ref.read(recordingProvider.notifier).startRecording(),
-                icon: const Icon(Icons.fiber_manual_record, color: Colors.red),
-                label: const Text('REC'),
-              )
-            else
-              FilledButton.tonalIcon(
-                onPressed: () => ref.read(recordingProvider.notifier).stopRecording(),
-                icon: const Icon(Icons.stop),
-                label: const Text('STOP'),
+        // Sidebar con sezioni organizzate
+        if (sidebarVisible) const SidebarPanel(),
+        // Full-width field
+        Expanded(
+          child: Column(
+            children: [
+              // Top toolbar con tools
+              Container(
+                height: 50,
+                color: Theme.of(context).cardColor,
+                child: Row(
+                  children: [
+                    // Back to home button
+                    IconButton(
+                      icon: const Icon(Icons.arrow_back_rounded),
+                      tooltip: 'Torna alla Home',
+                      onPressed: () => context.go('/home'),
+                    ),
+                    const SizedBox(width: 4),
+                    // Sidebar toggle button
+                    IconButton(
+                      icon: Icon(sidebarVisible ? Icons.menu_open : Icons.menu),
+                      tooltip: sidebarVisible ? 'Nascondi pannello' : 'Mostra pannello',
+                      onPressed: () {
+                        ref.read(sidebarVisibleProvider.notifier).state = !sidebarVisible;
+                      },
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      boardState.name,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.bold,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const Spacer(),
+                    IconButton(
+                      icon: const Icon(Icons.undo),
+                      onPressed: () => ref.read(boardProvider.notifier).undo(),
+                      tooltip: 'Annulla ultima azione',
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.restart_alt_rounded),
+                      onPressed: () => _confirmResetPlayers(context),
+                      tooltip: 'Ripristina posizioni di partenza',
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.photo_camera_rounded),
+                      onPressed: () => _captureSnapshot(ref.read(boardProvider).name),
+                      tooltip: 'Snapshot campo (PNG)',
+                    ),
+                    const SizedBox(width: 8),
+                  ],
+                ),
               ),
-            const SizedBox(width: 8),
-            IconButton(
-              icon: rec.isPlaying ? const Icon(Icons.pause) : const Icon(Icons.play_arrow),
-              tooltip: rec.isPlaying ? 'Pausa' : 'Play',
-              onPressed: hasRecording
-                  ? () => rec.isPlaying
-                      ? ref.read(recordingProvider.notifier).pause()
-                      : ref.read(recordingProvider.notifier).play()
-                  : null,
-            ),
-            IconButton(
-              icon: const Icon(Icons.replay),
-              tooltip: 'Reset',
-              onPressed: hasRecording
-                  ? () => ref.read(recordingProvider.notifier).resetPlayback()
-                  : null,
-            ),
-            if (hasRecording) ...[
-              Text(_formatTime(rec.playbackTime)),
-              const Text(' / '),
-              Text(_formatTime(rec.maxTime)),
+              // Field
+              Expanded(
+                child: _buildField(boardState),
+              ),
             ],
-          ],
-        ),
-        if (hasRecording)
-          Slider(
-            value: rec.playbackTime.toDouble(),
-            min: 0,
-            max: rec.maxTime.toDouble(),
-            onChanged: (value) => ref.read(recordingProvider.notifier).seek(value.toInt()),
           ),
+        ),
       ],
     );
   }
 
-  void _addPlayer(String team) {
-    final number = ref.read(boardProvider).players
-        .where((p) => p.team == team)
-        .length + 1;
-    ref.read(boardProvider.notifier).addPlayer(team, number);
-  }
+  Widget _buildField(boardState) {
+    final background = ref.watch(fieldBackgroundProvider);
 
-  void _saveScheme(BuildContext context, BoardState board) {
-    // TODO: integrate with API service when Auth flow is wired (Macrostep 9/10)
-    final json = board.toJson();
-    debugPrint('BoardState JSON: $json');
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Schema esportato in console (API in MS9)')),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        return SizedBox(
+          width: constraints.maxWidth,
+          height: constraints.maxHeight,
+          child: GestureDetector(
+            onPanStart: (d) => _onPanStart(d, constraints),
+            onPanUpdate: (d) => _onPanUpdate(d, constraints),
+            onPanEnd: _onPanEnd,
+            child: RepaintBoundary(
+              key: _snapshotKey,
+              child: Stack(
+                children: [
+                  // Field with selected background
+                  FieldBackground$View(
+                    background: background,
+                    viewMode: ref.watch(fieldViewModeProvider),
+                  ),
+                  // Grid overlay
+                  CustomPaint(
+                    size: Size.infinite,
+                    painter: GridPainter(
+                      showGrid: ref.watch(showGridProvider),
+                    ),
+                  ),
+                  // Drawings
+                  CustomPaint(
+                    size: Size.infinite,
+                    painter: DrawingPainter(
+                      paths: boardState.paths,
+                      currentPath: _currentPath,
+                    ),
+                  ),
+                  // Players
+                  ...boardState.players.map((player) {
+                    return DraggablePlayer(
+                      key: ValueKey(player.id),
+                      player: player,
+                      constraints: constraints,
+                    );
+                  }),
+                  // Equipment
+                  ...boardState.equipment.map((equipment) {
+                    return DraggableEquipment(
+                      key: ValueKey(equipment.id),
+                      equipment: equipment,
+                      constraints: constraints,
+                    );
+                  }),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
+
 }
 
-class _ToolButton extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final bool selected;
-  final VoidCallback? onPressed;
-
-  const _ToolButton({
-    required this.icon,
-    required this.label,
-    required this.selected,
-    this.onPressed,
-  });
+/// Small custom painter to preview a line style in the picker grid
+class _LineStylePreviewPainter extends CustomPainter {
+  final LineStyle style;
+  _LineStylePreviewPainter(this.style);
 
   @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          IconButton(
-            icon: Icon(icon),
-            color: selected ? Theme.of(context).colorScheme.primary : null,
-            onPressed: onPressed,
-          ),
-          Text(label, style: TextStyle(fontSize: 10, color: selected ? Theme.of(context).colorScheme.primary : null)),
-        ],
-      ),
-    );
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = Colors.grey.shade700
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2
+      ..strokeCap = StrokeCap.round;
+
+    final y = size.height / 2;
+    final start = Offset(0, y);
+    final end = Offset(size.width, y);
+
+    switch (style) {
+      case LineStyle.solid:
+        canvas.drawLine(start, end, paint);
+        break;
+      case LineStyle.dashed:
+        _drawPreviewDashed(canvas, start, end, paint, 4, 3);
+        break;
+      case LineStyle.dotted:
+        final dotPaint = Paint()..color = paint.color..style = PaintingStyle.fill;
+        for (double x = 0; x < size.width; x += 5) {
+          canvas.drawCircle(Offset(x, y), 1.2, dotPaint);
+        }
+        break;
+      case LineStyle.dashDot:
+        _drawPreviewDashed(canvas, start, Offset(size.width * 0.4, y), paint, 4, 2);
+        canvas.drawCircle(Offset(size.width * 0.5, y), 1.2, Paint()..color = paint.color);
+        _drawPreviewDashed(canvas, Offset(size.width * 0.6, y), end, paint, 4, 2);
+        break;
+      case LineStyle.dashDotDot:
+        canvas.drawLine(start, Offset(size.width * 0.3, y), paint);
+        canvas.drawCircle(Offset(size.width * 0.45, y), 1.2, Paint()..color = paint.color);
+        canvas.drawCircle(Offset(size.width * 0.55, y), 1.2, Paint()..color = paint.color);
+        canvas.drawLine(Offset(size.width * 0.7, y), end, paint);
+        break;
+      case LineStyle.wavy:
+        final wavePath = Path()..moveTo(0, y);
+        for (double x = 0; x < size.width; x += 1) {
+          wavePath.lineTo(x, y + 3 * _sin(x / 4));
+        }
+        canvas.drawPath(wavePath, paint);
+        break;
+      case LineStyle.arrow:
+        canvas.drawLine(start, Offset(size.width - 4, y), paint);
+        final arrowPath = Path()
+          ..moveTo(size.width, y)
+          ..lineTo(size.width - 6, y - 3)
+          ..lineTo(size.width - 6, y + 3)
+          ..close();
+        canvas.drawPath(arrowPath, Paint()..color = paint.color..style = PaintingStyle.fill);
+        break;
+      case LineStyle.doubleArrow:
+        canvas.drawLine(Offset(4, y), Offset(size.width - 4, y), paint);
+        // Right arrow
+        final rightArrow = Path()
+          ..moveTo(size.width, y)..lineTo(size.width - 5, y - 3)..lineTo(size.width - 5, y + 3)..close();
+        canvas.drawPath(rightArrow, Paint()..color = paint.color..style = PaintingStyle.fill);
+        // Left arrow
+        final leftArrow = Path()
+          ..moveTo(0, y)..lineTo(5, y - 3)..lineTo(5, y + 3)..close();
+        canvas.drawPath(leftArrow, Paint()..color = paint.color..style = PaintingStyle.fill);
+        break;
+      case LineStyle.curved:
+        final curvePath = Path()
+          ..moveTo(0, y + 3)
+          ..quadraticBezierTo(size.width / 2, y - 5, size.width, y + 3);
+        canvas.drawPath(curvePath, paint);
+        break;
+      case LineStyle.zigzag:
+        final zigPath = Path()..moveTo(0, y);
+        for (double x = 0; x < size.width; x += 6) {
+          final nextX = x + 3;
+          zigPath.lineTo(nextX, y - 3);
+          zigPath.lineTo(nextX + 3, y + 3);
+        }
+        canvas.drawPath(zigPath, paint);
+        break;
+      case LineStyle.thick:
+        paint.strokeWidth = 4;
+        canvas.drawLine(start, end, paint);
+        break;
+      case LineStyle.highlighter:
+        paint.strokeWidth = 6;
+        paint.color = paint.color.withValues(alpha: 0.35);
+        paint.strokeCap = StrokeCap.butt;
+        canvas.drawLine(start, end, paint);
+        break;
+    }
   }
+
+  void _drawPreviewDashed(Canvas canvas, Offset start, Offset end, Paint paint, double dash, double gap) {
+    final dx = end.dx - start.dx;
+    final dy = end.dy - start.dy;
+    final length = (end - start).distance;
+    final unitX = dx / length;
+    final unitY = dy / length;
+    double d = 0;
+    while (d < length) {
+      final s = Offset(start.dx + unitX * d, start.dy + unitY * d);
+      final eD = (d + dash).clamp(0.0, length);
+      final e = Offset(start.dx + unitX * eD, start.dy + unitY * eD);
+      canvas.drawLine(s, e, paint);
+      d += dash + gap;
+    }
+  }
+
+  double _sin(double x) => x - (x * x * x) / 6 + (x * x * x * x * x) / 120;
+
+  @override
+  bool shouldRepaint(covariant _LineStylePreviewPainter old) => old.style != style;
 }

@@ -2,46 +2,61 @@ import 'dart:ui';
 
 class BoardState {
   final String version;
+  final String name;
   final List<PlayerState> players;
   final List<DrawingPath> paths;
+  final List<EquipmentState> equipment;
   final BoardStateMeta? meta;
 
   const BoardState({
     this.version = '2.0',
+    this.name = 'Nuovo schema',
     this.players = const [],
     this.paths = const [],
+    this.equipment = const [],
     this.meta,
   });
 
   BoardState copyWith({
     String? version,
+    String? name,
     List<PlayerState>? players,
     List<DrawingPath>? paths,
+    List<EquipmentState>? equipment,
     BoardStateMeta? meta,
   }) {
     return BoardState(
       version: version ?? this.version,
+      name: name ?? this.name,
       players: players ?? this.players,
       paths: paths ?? this.paths,
+      equipment: equipment ?? this.equipment,
       meta: meta ?? this.meta,
     );
   }
 
   Map<String, dynamic> toJson() => {
         'version': version,
+        'name': name,
         'players': players.map((p) => p.toJson()).toList(),
         'paths': paths.map((p) => p.toJson()).toList(),
+        'equipment': equipment.map((e) => e.toJson()).toList(),
         if (meta != null) 'meta': meta!.toJson(),
       };
 
   factory BoardState.fromJson(Map<String, dynamic> json) => BoardState(
         version: json['version'] as String? ?? '2.0',
+        name: json['name'] as String? ?? 'Nuovo schema',
         players: (json['players'] as List<dynamic>?)
                 ?.map((e) => PlayerState.fromJson(e as Map<String, dynamic>))
                 .toList() ??
             const [],
         paths: (json['paths'] as List<dynamic>?)
                 ?.map((e) => DrawingPath.fromJson(e as Map<String, dynamic>))
+                .toList() ??
+            const [],
+        equipment: (json['equipment'] as List<dynamic>?)
+                ?.map((e) => EquipmentState.fromJson(e as Map<String, dynamic>))
                 .toList() ??
             const [],
         meta: json['meta'] != null
@@ -58,6 +73,7 @@ class PlayerState {
   final double y;
   final double rotation;
   final String? label;
+  final bool isSelected;
 
   const PlayerState({
     required this.id,
@@ -67,6 +83,7 @@ class PlayerState {
     this.y = 0.5,
     this.rotation = 0,
     this.label,
+    this.isSelected = false,
   });
 
   PlayerState copyWith({
@@ -77,6 +94,7 @@ class PlayerState {
     double? y,
     double? rotation,
     String? label,
+    bool? isSelected,
   }) {
     return PlayerState(
       id: id ?? this.id,
@@ -86,6 +104,7 @@ class PlayerState {
       y: y ?? this.y,
       rotation: rotation ?? this.rotation,
       label: label ?? this.label,
+      isSelected: isSelected ?? this.isSelected,
     );
   }
 
@@ -174,6 +193,56 @@ class Point {
       );
 
   Offset toOffset(double width, double height) => Offset(x * width, y * height);
+}
+
+enum EquipmentType { cone, mannequin, ball, goal }
+
+class EquipmentState {
+  final String id;
+  final EquipmentType type;
+  final double x;
+  final double y;
+  final double rotation;
+
+  const EquipmentState({
+    required this.id,
+    required this.type,
+    this.x = 0.5,
+    this.y = 0.5,
+    this.rotation = 0,
+  });
+
+  EquipmentState copyWith({
+    String? id,
+    EquipmentType? type,
+    double? x,
+    double? y,
+    double? rotation,
+  }) {
+    return EquipmentState(
+      id: id ?? this.id,
+      type: type ?? this.type,
+      x: x ?? this.x,
+      y: y ?? this.y,
+      rotation: rotation ?? this.rotation,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'type': type.name,
+        'x': x,
+        'y': y,
+        'rotation': rotation,
+      };
+
+  factory EquipmentState.fromJson(Map<String, dynamic> json) => EquipmentState(
+        id: json['id'] as String,
+        type: EquipmentType.values.byName(json['type'] as String),
+        x: (json['x'] as num).toDouble(),
+        y: (json['y'] as num).toDouble(),
+        rotation: (json['rotation'] as num?)?.toDouble() ?? 0,
+      );
 }
 
 class BoardStateMeta {

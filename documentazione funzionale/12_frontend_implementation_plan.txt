@@ -1,0 +1,417 @@
+MATCHCOACH-AI
+DOCUMENTAZIONE FUNZIONALE
+
+Piano di implementazione frontend v1.0
+
+STATO
+IN PROGETTO / REFERENCE PER GLI SVILUPPI UI/UX
+
+1. OBIETTIVO
+
+Fornire un piano d'implementazione frontend unico e vincolante per
+l'applicazione Flutter di MatchCoach-AI. Il documento integra il
+regolamento di design con lo stato attuale del codice, definisce le
+pagine mancanti, le fondamenta di design system e la sequenza di
+realizzazione delle schermate. Deve essere trattato come reference per
+tutte le scelte di UI, UX, stile e grafica future.
+
+2. STATO ATTUALE
+
+2.1 Struttura attuale del frontend
+
+apps/mobile/lib/
+├── main.dart                        # entry point, MaterialApp tema default
+├── models/
+│   ├── board_state.dart             # BoardState e PlayerState
+│   ├── chat_message.dart            # ChatMessage, ChatSession
+│   └── recording.dart               # MovementRecording e keyframe
+├── painters/
+│   └── futsal_court_painter.dart    # rendering campo e pedine
+├── providers/
+│   ├── board_provider.dart          # stato lavagna
+│   ├── chat_provider.dart           # stato chat tattica
+│   └── recording_provider.dart      # stato recording/playback
+├── screens/
+│   ├── tactical_board_screen.dart   # lavagna tattica + controlli
+│   └── tactical_chat_screen.dart    # chat con assistente AI
+└── services/
+    └── assistant_client.dart        # chiamata POST /api/assistant/ask
+
+2.2 Schermate esistenti
+
+- TacticalBoardScreen: lavagna con drag pedine, disegno, recording,
+  playback, rotazione pedine, salvataggio mock.
+- TacticalChatScreen: chat stile messaggistica, input testo, microfono
+  placeholder, barra contesto schema/partita.
+
+2.3 Gaps rispetto al regolamento
+
+- Nessun design token centralizzato.
+- Nessun design system in lib/design_system/.
+- Tema Flutter di default (Colors.green) — non coerente con la palette
+  dark-only richiesta.
+- Nessuna libreria di componenti condivisi.
+- Nessuna navigazione strutturata (shell, bottom nav, router).
+- Mancano pagine di autenticazione, home, libreria schemi, partite,
+  dashboard, video AI, premium, impostazioni, onboarding, coach marks.
+- Font e icone non configurati.
+- Mancano stati di caricamento, vuoto, errore, skeleton.
+- Mancano testi con contrasto verificato secondo token.
+- Nessuna gestione landscape se non nella lavagna.
+
+3. REGOLAMENTO DI SVILUPPO FRONTEND (NORMATIVO)
+
+Ogni nuova schermata o modifica UI deve rispettare i vincoli sottostanti.
+
+3.1 Principio guida
+
+Un unico posto di verità per ogni decisione visiva. Nessun valore
+cromatico, dimensione, spaziatura o raggio scritto a mano dentro un
+widget: tutto passa attraverso design token centralizzati in
+lib/design_system/tokens/. Se un valore non esiste, si aggiunge al
+sistema prima di usarlo.
+
+3.2 Tema e palette
+
+Tema v1: dark-only.
+
+Palette di base:
+- background.base          #070708
+- background.surface       #0B2A1A (40–60% opacità)
+- background.surfaceElevated #0B2A1A (piena opacità)
+- border.subtle            bianco 8–10% opacità
+- border.brand             #135C3A
+- text.primary             #FFFFFF
+- text.secondary           #D8E6DF (75–85% opacità)
+- text.disabled            bianco 35% opacità
+- text.onBrand             #070708
+- brand.primary            #2FA36A
+- brand.secondary          #135C3A
+- brand.tint               #0B2A1A
+- state.success            #2FA36A
+- state.warning            #E8A33D
+- state.error              #E5484D
+
+Regole d'uso:
+- #2FA36A non si usa come colore di testo per body piccolo.
+- #135C3A non si usa mai come testo su #070708.
+- #2FA36A è riservato ad azioni primarie e a contenuti generati/suggeriti
+  dall'AI.
+
+3.3 Tipografia
+
+- Inter (UI/testo, numeri tabulari) in assets/fonts/.
+- Space Grotesk (titoli, numeri grandi dashboard) in assets/fonts/.
+
+Scala tipografica:
+- display     Space Grotesk 32/40
+- headline    Space Grotesk 24/32
+- title       Inter Semibold 18/24
+- body        Inter Regular 15/22
+- bodyStrong  Inter Semibold 15/22
+- caption     Inter Regular 13/18
+- label       Inter Medium 12/16, tracking +0.4
+
+3.4 Spaziatura, raggi, elevazione
+
+- Griglia 4px: xs=4, sm=8, md=12, lg=16, xl=24, xxl=32, xxxl=48.
+- Raggi: sm=8, md=12, lg=20, full.
+- Elevazione espressa con superficie più chiara, bordo sottile e, per
+  elementi galleggianti, ombra nera pura leggerissima.
+- Stato attivo/selezionato: bordo o sfondo con brand.tint/border.brand.
+
+3.5 Iconografia
+
+- Phosphor Icons (phosphor_flutter), stile regular e fill/duotone per
+  stati attivi.
+- Icone dominio (pedina, cono, porta, cartellino, manichino) custom con
+  peso tratto 2px e stile outline coerente.
+
+3.6 Motion
+
+- fast=120ms, base=200ms, slow=300ms.
+- Curva in: easeOutCubic. Curva out: easeInCubic.
+- Drag pedine 1:1, nessun easing. Snap post-drag 150ms.
+- Anteprime AI: 800–1200ms ease-in-out per keyframe.
+
+3.7 Convenzioni tecniche Flutter
+
+- Un solo ThemeData costruito da AppTheme.dark() basato sui token.
+- Nessun colore hardcoded nei widget.
+- lib/design_system/ con tokens/ e components/.
+- Componenti condivisi validati isolatamente (Widgetbook consigliato).
+- Naming: snake_case file, PascalCase classi con prefisso App.
+- Definition of Done per pagine: usa solo token; stati loading, empty,
+  error; landscape dove utile; target tocco ≥44×44; contrasto verificato.
+
+4. DESIGN SYSTEM DA IMPLEMENTARE
+
+4.1 Cartella target
+
+lib/design_system/
+├── tokens/
+│   ├── app_colors.dart
+│   ├── app_typography.dart
+│   ├── app_spacing.dart
+│   ├── app_radius.dart
+│   └── app_shadows.dart
+├── components/
+│   ├── app_button.dart
+│   ├── app_text_field.dart
+│   ├── app_card.dart
+│   ├── status_chip.dart
+│   ├── status_badge.dart
+│   ├── ai_badge.dart
+│   ├── empty_state.dart
+│   ├── error_state.dart
+│   ├── skeleton_loader.dart
+│   ├── coach_mark_overlay.dart
+│   ├── app_bottom_sheet.dart
+│   └── app_snackbar.dart
+├── theme/
+│   └── app_theme.dart
+└── widgetbook/
+    └── main.dart (opzionale, catalogo componenti)
+
+4.2 Componenti base obbligatori (prima di qualsiasi pagina)
+
+- AppButton (primary, secondary, ghost, destructive, loading)
+- AppTextField (errore, helper, contatore)
+- AppCard (surface, surfaceElevated)
+- StatusChip / StatusBadge (pending, processing, done, error, cancelled)
+- AiBadge
+- EmptyState
+- ErrorState
+- SkeletonLoader (shimmer tra sfondi scuri, non bianco)
+- CoachMarkOverlay
+- AppBottomSheet
+- AppSnackbar
+
+5. PAGINE DA IMPLEMENTARE
+
+Oltre alle due esistenti, sono richieste le seguenti schermate,
+organizzate in fasi.
+
+Fase F0 — Fondamenta di design
+- Implementazione token e componenti base.
+- Shell di navigazione con bottom nav 4 voci: Home, Lavagna, Schemi,
+  Video AI. Assistente AI generale come FAB centrale fluttuante.
+- Setup font e icone.
+- Widgetbook per catalogare i componenti.
+- Nessuna pagina reale: output = libreria + shell vuota.
+
+Fase F1 — Onboarding e autenticazione
+- SplashScreen.
+- OnboardingWalkthrough (4–5 slide a schermo intero, skippabili):
+  1. Lavagna
+  2. Recording
+  3. Video AI
+  4. Assistente AI
+  5. CTA login/register
+- LoginScreen / RegisterScreen (validazione inline, stato errore).
+- PasswordForgottenScreen (link placeholder se non implementato).
+- CoachMark contestuali: primo ingresso in Lavagna, Schemi, Video AI,
+  Chat AI, con tooltips mirati.
+
+Fase F2 — Home
+- HomeScreen con:
+  - Card utente (email, badge ruolo, contatore schemi).
+  - Sezione "Accesso rapido" (Lavagna, Schemi, Video AI, Costi AI admin).
+  - Sezione "Snapshot recenti" (griglia anteprime, EmptyState).
+  - FAB Assistente AI.
+
+Fase F3 — Lavagna tattica (refactoring)
+- TacticalBoardScreen aggiornata con design token e componenti base.
+- Toolbar compatta laterale, semi-trasparente su background.surfaceElevated.
+- Selettore squadra/colore/linea come bottom sheet.
+- Badge REC pulsante in rosso durante registrazione.
+- Contatore keyframe.
+- Empty state iniziale.
+- Feedback salvataggio (flash bordo brand.primary).
+- Supporto landscape.
+
+Fase F4 — Libreria schemi
+- SchemesLibraryScreen (tab Registrazioni / Snapshot).
+- SchemeCard con miniatura, nome, data, durata, AiBadge se generato da AI.
+- RecordingViewerScreen con player (play/pause/step, slider).
+- Empty state per limite schemi free.
+
+Fase F5 — Partite, calendario, dashboard
+- MatchesListScreen con card colori squadre reali.
+- CalendarScreen con import CSV.
+- DashboardScreen con numeri display/headline Space Grotesk, grafici a
+  barre in brand.primary/brand.secondary.
+
+Fase F6 — Analisi video AI e chat tattica
+- VideoListScreen con upload progressivo multi-stadio.
+- VideoUploadScreen / VideoDetailScreen.
+- ScoutStatisticsScreen con sezioni espandibili, KPI principali in cima.
+- TacticalChatScreen aggiornata con:
+  - Card "Suggerimento generale" con AiBadge.
+  - Mini lavagna animata in sola lettura per risposte AI.
+  - Sezione "Dai tuoi schemi salvati".
+  - Input con microfono e indicatore di ascolto.
+- AiAssistantScreen generale (stesso componente, contesto libero).
+
+Fase F7 — Premium e paywall
+- PremiumPaywallScreen con confronto free/premium e feature evidenziata.
+- AiCostsScreen (admin) con tabella, numerali tabulari.
+
+Fase F8 — Impostazioni e rifinitura
+- SettingsScreen (account, ruolo, rivedi tutorial, logout).
+- Passata trasversale su tutte le pagine per stati loading/empty/error,
+  landscape, target tocco, contrasto.
+
+6. PAGINE EXTRA RISPETTO AL PIANO INIZIALE
+
+Il piano iniziale (fino a Macrostep 11) contemplava lavagna, chat
+AI e recording. Il regolamento evidenzia esplicitamente la necessità di
+aggiungere:
+
+- Onboarding completo (splash, walkthrough, coach marks).
+- Home come hub di navigazione.
+- Libreria schemi con recording viewer.
+- Partite/calendario/dashboard (Fase F5) — non esplicita nel backend
+  attuale ma necessaria per UX completa; va allineata con Macrostep
+  successivi o marcata come dipendente da estensioni backend.
+- Premium, paywall, costi AI.
+- Impostazioni e tutorial rivedibile.
+- Statistiche avanzate e anteprime AI animate.
+
+Queste pagine vengono incluse nel piano anche se non ancora supportate
+completamente dal backend, con stato "bloccata da backend" se necessario.
+
+7. ARCHITETTURA FLUTTER TARGET
+
+apps/mobile/lib/
+├── design_system/
+│   ├── tokens/
+│   ├── components/
+│   └── theme/
+├── app.dart
+├── router/
+│   └── app_router.dart
+├── models/
+├── providers/
+├── services/
+├── screens/
+│   ├── splash/
+│   ├── auth/
+│   ├── home/
+│   ├── board/
+│   ├── schemes/
+│   ├── matches/
+│   ├── video/
+│   ├── assistant/
+│   ├── premium/
+│   └── settings/
+├── widgets/ (shared se non in design_system)
+└── main.dart
+
+8. FLUSSO E NAVIGAZIONE
+
+Splash → Onboarding (primo avvio) → Login/Register → Home
+Home dispone bottom nav:
+- Home
+- Lavagna
+- Schemi
+- Video AI
+
+FAB centrale apre Assistente AI generale.
+Da Lavagna si può aprire Chat AI contestuale.
+Da Schemi si apre RecordingViewer.
+Da Video si apre VideoDetail e ScoutStatistics.
+Da Impostazioni si può rivedere il tutorial.
+
+9. PRIORITÀ E CRONOLOGIA CONSIGLIATA
+
+1. F0 (2–3 giorni) — token, componenti, shell, theme.
+2. F1 (2–3 giorni) — onboarding, auth, coach marks.
+3. F3 (3–4 giorni) — lavagna con design system e UX solida.
+4. F2 (1–2 giorni) — home.
+5. F4 (2 giorni) — libreria schemi.
+6. F6 (3 giorni) — video AI e chat tattica.
+7. F5 (2–3 giorni) — partite, calendario, dashboard.
+8. F7 (1–2 giorni) — premium e paywall.
+9. F8 (1–2 giorni) — impostazioni e passata DoD.
+
+Le fasi F0–F3 sono critiche: se quelle sono solide, il resto è riuso
+sistematico degli stessi componenti.
+
+10. FILE PRINCIPALI DA CREARE/MODIFICARE
+
+Nuovi:
+- lib/design_system/tokens/app_colors.dart
+- lib/design_system/tokens/app_typography.dart
+- lib/design_system/tokens/app_spacing.dart
+- lib/design_system/tokens/app_radius.dart
+- lib/design_system/theme/app_theme.dart
+- lib/design_system/components/app_button.dart
+- lib/design_system/components/app_text_field.dart
+- lib/design_system/components/app_card.dart
+- lib/design_system/components/status_chip.dart
+- lib/design_system/components/ai_badge.dart
+- lib/design_system/components/empty_state.dart
+- lib/design_system/components/error_state.dart
+- lib/design_system/components/skeleton_loader.dart
+- lib/design_system/components/coach_mark_overlay.dart
+- lib/app.dart
+- lib/router/app_router.dart
+- lib/screens/splash/splash_screen.dart
+- lib/screens/auth/login_screen.dart
+- lib/screens/auth/register_screen.dart
+- lib/screens/auth/onboarding_screen.dart
+- lib/screens/home/home_screen.dart
+- lib/screens/schemes/schemes_library_screen.dart
+- lib/screens/schemes/recording_viewer_screen.dart
+- lib/screens/video/video_list_screen.dart
+- lib/screens/video/video_detail_screen.dart
+- lib/screens/assistant/ai_assistant_screen.dart
+- lib/screens/premium/premium_paywall_screen.dart
+- lib/screens/settings/settings_screen.dart
+
+Da modificare:
+- lib/main.dart (usa AppTheme, ProviderScope, router).
+- lib/screens/tactical_board_screen.dart (token + componenti + UX).
+- lib/screens/tactical_chat_screen.dart (token + componenti + UX).
+- pubspec.yaml (aggiunge font, phosphor_flutter, widgetbook opzionale).
+
+11. TEST E VERIFICHE
+
+- Build Flutter senza errori.
+- Golden test o screenshot test per componenti base.
+- Verifica contrasto con palette per ogni combinazione testo/sfondo.
+- Test navigazione tra schermate.
+- Test stati loading/empty/error in ogni pagina con dati.
+- Test target tocco ≥44×44.
+- Test landscape per Lavagna, Video, Dashboard.
+- Widgetbook (se adottato) per isolamento componenti.
+
+12. DECISIONI TECNICHE
+
+- Tema dark-only v1: riduce la superficie di test e rafforza identità
+  "cockpit da bordocampo". Tema chiaro opzionale in futuro.
+- Phosphor Icons per coerenza visiva e set vasto.
+- Inter + Space Grotesk open source, bundled, nessun fetch runtime.
+- Riverpod già in uso: mantenuto per stato e provider.
+- go_router consigliato per navigazione dichiarativa se si espande il
+  numero di schermate.
+- Componenti condivisi validati isolatamente prima del riuso.
+- Bottom nav 4 voci + FAB per Assistente AI: bilancia accessibilità e
+  risalto della chat AI.
+
+13. LIMITAZIONE NOTE
+
+- Font e icone non sono ancora presenti nell'asset tree.
+- Non esiste design system attuale: F0 è propedeutica.
+- Alune pagine F5/F7 richiedono estensioni backend (partite, premium,
+  pagamenti) non ancora implementate.
+- Anteprime animate delle risposte AI dipendono dalla generazione
+  coordinate backend già prevista.
+
+14. PROSSIMI PASSI
+
+1. Approvare il piano e la palette proposta.
+2. Inserire font e icone in assets/ e pubspec.yaml.
+3. Iniziare F0: token, componenti, Widgetbook, shell.
+4. Procedere in sequenza F1–F8.
