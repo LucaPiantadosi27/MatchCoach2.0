@@ -8,6 +8,9 @@ import '../screens/tactical_board_screen.dart';
 import '../screens/home/home_screen.dart';
 import '../screens/schemes/schemes_screen.dart';
 import '../screens/video/video_screen.dart';
+import '../screens/matches/matches_screen.dart';
+import '../screens/matches/calendar_screen.dart';
+import '../screens/matches/dashboard_screen.dart';
 import '../screens/shell/main_shell.dart';
 
 final _rootNavigatorKey = GlobalKey<NavigatorState>();
@@ -21,6 +24,9 @@ class AppRouter {
   static const String board = '/board';
   static const String schemes = '/schemes';
   static const String video = '/video';
+  static const String matches = '/matches';
+  static const String calendar = '/calendar';
+  static const String dashboard = '/dashboard';
 
   static GoRouter create({
     bool showOnboarding = true,
@@ -96,6 +102,21 @@ class AppRouter {
             currentIndex: 3,
             child: const VideoScreen(),
           ),
+        ),
+        GoRoute(
+          path: matches,
+          builder: (context, state) => MainShell(
+            currentIndex: 4,
+            child: const MatchesScreen(),
+          ),
+        ),
+        GoRoute(
+          path: calendar,
+          builder: (context, state) => const CalendarScreen(),
+        ),
+        GoRoute(
+          path: dashboard,
+          builder: (context, state) => const DashboardScreen(),
         ),
       ],
     );

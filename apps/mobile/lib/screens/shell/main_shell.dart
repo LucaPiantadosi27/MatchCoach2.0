@@ -18,6 +18,7 @@ class MainShell extends StatelessWidget {
     (Icons.sports, 'Lavagna'),
     (Icons.folder, 'Schemi'),
     (Icons.movie, 'Video'),
+    (Icons.sports_soccer, 'Partite'),
   ];
 
   @override
@@ -52,7 +53,7 @@ class MainShell extends StatelessWidget {
   }
 
   void _onTap(BuildContext context, int index) {
-    final routes = ['/home', '/board', '/schemes', '/video'];
+    final routes = ['/home', '/board', '/schemes', '/video', '/matches'];
     context.go(routes[index]);
   }
 }

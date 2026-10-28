@@ -1,0 +1,7 @@
+numpy==1.26.4
+opencv-python-headless==4.10.0.84
+onnxruntime==1.22.0
+scipy==1.15.3
+pandas==2.2.3
+motmetrics==1.4.0
+pytest==9.2.0
