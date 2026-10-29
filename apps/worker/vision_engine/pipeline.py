@@ -4,6 +4,9 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
+import cv2
+import numpy as np
+
 from vision_engine.detector import Detector
 from vision_engine.tracker import ByteTrackStyleTracker
 from vision_engine.types import TrackOutput, VisionError
@@ -18,10 +21,16 @@ class RunConfig:
     duration_s: float | None = None
     detect_stride: int = 1
     write_video: bool = True
+    roi: list[tuple[float, float]] | None = None
 
 
 def _box(box) -> list[float]:
     return [round(float(v), 2) for v in box]
+
+
+def _in_roi(det, roi: np.ndarray) -> bool:
+    x1, _, x2, y2 = det.box
+    return cv2.pointPolygonTest(roi, ((x1 + x2) / 2, y2), False) >= 0
 
 
 def run_tracking(video_path: str | Path, out_dir: str | Path, detector: Detector, tracker: ByteTrackStyleTracker, cfg: RunConfig) -> dict:
@@ -34,6 +43,7 @@ def run_tracking(video_path: str | Path, out_dir: str | Path, detector: Detector
     if end <= start:
         raise VisionError("Intervallo di elaborazione vuoto")
 
+    roi = np.array(cfg.roi, dtype=np.float32) if cfg.roi else None
     detections_log, tracks_log = [], []
     current: list[TrackOutput] = []
     frames_processed = detection_frames = 0
@@ -48,6 +58,8 @@ def run_tracking(video_path: str | Path, out_dir: str | Path, detector: Detector
                 t0 = time.perf_counter()
                 dets = detector.detect(frame)
                 detection_time += time.perf_counter() - t0
+                if roi is not None:
+                    dets = [d for d in dets if _in_roi(d, roi)]
                 current = tracker.update(dets, rel)
                 detection_frames += 1
                 detections_log.append({"frame": rel, "timestamp_ms": ts, "detections": [{"box": _box(d.box), "score": round(d.score, 4)} for d in dets]})

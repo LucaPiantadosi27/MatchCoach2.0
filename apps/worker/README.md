@@ -30,6 +30,14 @@ python -m vision_engine track --video /percorso/clip.mp4 --out runs/partita_01 -
 
 Output in `runs/partita_01/`: `annotated.mp4`, `detections.json`, `tracks.json`, `summary.json` (tempi e statistiche).
 
+Con `--roi` si limita la detection a un poligono in pixel del video sorgente (la detection viene scartata se il punto dei piedi è fuori area). Serve a escludere pubblico e panchina:
+
+```bash
+--roi '[[532,195],[1200,192],[1440,322],[1680,480],[1860,585],[1500,810],[960,937],[630,997],[585,900],[495,450]]'
+```
+
+Questo poligono è stato stimato a mano per la ripresa `Gh04.mp4` (1920×1080, camera fissa). Va ricalcolato per ogni video.
+
 Valutazione contro un ground truth annotato (CSV con colonne `frame,id,x,y,w,h`; `frame` relativo all'inizio del clip, `x,y,w,h` in pixel, come nel tracking):
 
 ```bash

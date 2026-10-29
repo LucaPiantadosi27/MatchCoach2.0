@@ -28,6 +28,7 @@ def build_parser() -> argparse.ArgumentParser:
     t.add_argument("--high-score", type=float, default=0.5, help="soglia per l'associazione primaria del tracker")
     t.add_argument("--max-age", type=int, default=30, help="passi di detection senza match prima di chiudere un track")
     t.add_argument("--threads", type=int, default=8, help="thread ONNX Runtime (8 è il valore più veloce misurato su i7-1255U)")
+    t.add_argument("--roi", help="poligono in pixel del video sorgente, es. '[[x,y],[x,y],...]'; le detection con il piede fuori area vengono scartate")
     t.add_argument("--no-video", action="store_true")
 
     e = sub.add_parser("evaluate", help="Calcola precision/recall, ID switch e IDF1 contro un ground truth")
@@ -44,7 +45,8 @@ def main(argv: list[str] | None = None) -> int:
         if args.cmd == "track":
             detector = RTDETROnnxDetector(args.model, min_score=args.min_score, intra_op_threads=args.threads)
             tracker = ByteTrackStyleTracker(high_thresh=args.high_score, max_age=args.max_age)
-            cfg = RunConfig(start_s=args.start_s, duration_s=args.duration_s, detect_stride=args.stride, write_video=not args.no_video)
+            roi = [tuple(p) for p in json.loads(args.roi)] if args.roi else None
+            cfg = RunConfig(start_s=args.start_s, duration_s=args.duration_s, detect_stride=args.stride, write_video=not args.no_video, roi=roi)
             result = run_tracking(args.video, args.out, detector, tracker, cfg)
         else:
             result = evaluate_run(args.run, args.gt, score_thresh=args.eval_score)
