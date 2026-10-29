@@ -7,7 +7,7 @@ class AssistantClient {
     _dio = dio ??
         Dio(
           BaseOptions(
-            baseUrl: baseUrl ?? 'http://localhost:3000/api',
+            baseUrl: baseUrl ?? 'http://localhost:3001/api',
             headers: {'Content-Type': 'application/json'},
           ),
         );
