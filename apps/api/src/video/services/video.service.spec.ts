@@ -1,13 +1,10 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getQueueToken } from '@nestjs/bullmq';
-import { Queue } from 'bullmq';
 import { VideoService } from './video.service';
 import { PrismaService } from '../../prisma/prisma.service';
 
 describe('VideoService', () => {
   let service: VideoService;
-  let prisma: PrismaService;
-  let queue: Queue;
 
   const mockPrisma = {
     video: {
@@ -38,8 +35,6 @@ describe('VideoService', () => {
     }).compile();
 
     service = module.get<VideoService>(VideoService);
-    prisma = module.get<PrismaService>(PrismaService);
-    queue = module.get<Queue>(getQueueToken('video-analysis'));
     jest.clearAllMocks();
   });
 
@@ -77,7 +72,10 @@ describe('VideoService', () => {
       status: 'PENDING',
     };
     mockPrisma.video.findUnique.mockResolvedValue(mockVideo);
-    mockPrisma.video.update.mockResolvedValue({ ...mockVideo, status: 'PENDING' });
+    mockPrisma.video.update.mockResolvedValue({
+      ...mockVideo,
+      status: 'PENDING',
+    });
 
     const result = await service.requestAnalysis('v1', 'u1');
 
@@ -85,7 +83,7 @@ describe('VideoService', () => {
       where: { id: 'v1' },
       data: { status: 'PENDING' },
     });
-    expect(queue.add).toHaveBeenCalledWith(
+    expect(mockQueue.add).toHaveBeenCalledWith(
       'analyze',
       { videoId: 'v1', userId: 'u1' },
       expect.any(Object),

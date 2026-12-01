@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { MovementAnalysisReport } from 'src/movement/interfaces';
+import { resolveGeminiModel } from '../gemini-model';
 import { FutsalPromptBuilder } from '../prompts/futsal-prompt.builder';
 import { TacticalInterpretation } from '../interfaces/tactical-interpretation.interface';
 
@@ -17,11 +18,15 @@ interface GeminiResponse {
 
 @Injectable()
 export class GeminiService {
-  private readonly model = 'gemini-1.5-flash';
-
   constructor(private readonly config: ConfigService) {}
 
-  async interpret(report: MovementAnalysisReport): Promise<TacticalInterpretation> {
+  private get model(): string {
+    return resolveGeminiModel(this.config);
+  }
+
+  async interpret(
+    report: MovementAnalysisReport,
+  ): Promise<TacticalInterpretation> {
     const apiKey = this.config.get<string>('GEMINI_API_KEY');
 
     if (!apiKey) {
@@ -70,12 +75,13 @@ export class GeminiService {
 
     return {
       version: '1.0',
-      summary: String(parsed['summary'] ?? 'Interpretazione non disponibile.'),
-      tags: Array.isArray(parsed['tags']) ? parsed['tags'].map(String) : [],
-      confidence: Number(parsed['confidence'] ?? 0.5),
-      suggestedImprovements: Array.isArray(parsed['suggestedImprovements'])
-        ? parsed['suggestedImprovements'].map(String)
-        : [],
+      summary: jsonString(
+        parsed['summary'],
+        'Interpretazione non disponibile.',
+      ),
+      tags: jsonStringList(parsed['tags']),
+      confidence: jsonNumber(parsed['confidence'], 0.5),
+      suggestedImprovements: jsonStringList(parsed['suggestedImprovements']),
       rawResponse: text,
       modelName: this.model,
       tokenUsage: data?.usageMetadata?.totalTokenCount,
@@ -93,7 +99,7 @@ export class GeminiService {
     const summary = report
       ? `Schema con distanza totale ${report.summary.totalDistanceMeters}m. ` +
         `Il giocatore più attivo è ${report.summary.mostActivePlayerId ?? 'N/A'}.${reasonText}`
-      : (reason || 'Nessuna chiave Gemini configurata.');
+      : reason || 'Nessuna chiave Gemini configurata.';
 
     return {
       version: '1.0',
@@ -101,7 +107,10 @@ export class GeminiService {
       tags,
       confidence: 0.4,
       suggestedImprovements: report
-        ? ['Verificare la distribuzione delle pedine.', 'Controllare le transizioni difesa-attacco']
+        ? [
+            'Verificare la distribuzione delle pedine.',
+            'Controllare le transizioni difesa-attacco',
+          ]
         : ['Configurare GEMINI_API_KEY per ottenere interpretazioni AI.'],
       modelName: 'fallback',
     };
@@ -121,4 +130,42 @@ export class GeminiService {
 
     return Array.from(tags).length ? Array.from(tags) : ['futsal', 'schema'];
   }
+}
+
+function jsonString(value: unknown, fallback: string): string {
+  if (typeof value === 'string' && value.length > 0) {
+    return value;
+  }
+  if (typeof value === 'number' || typeof value === 'boolean') {
+    return String(value);
+  }
+  return fallback;
+}
+
+function jsonStringList(value: unknown): string[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  return value.flatMap((item) => {
+    if (typeof item === 'string') {
+      return [item];
+    }
+    if (typeof item === 'number' || typeof item === 'boolean') {
+      return [String(item)];
+    }
+    return [];
+  });
+}
+
+function jsonNumber(value: unknown, fallback: number): number {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return value;
+  }
+  if (typeof value === 'string' && value.trim() !== '') {
+    const parsed = Number(value);
+    if (Number.isFinite(parsed)) {
+      return parsed;
+    }
+  }
+  return fallback;
 }

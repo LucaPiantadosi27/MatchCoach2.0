@@ -22,7 +22,10 @@ describe('validateBoardState', () => {
   });
 
   it('should fail for missing version', () => {
-    const { version, ...noVersion } = validBoardState;
+    const noVersion = {
+      players: validBoardState.players,
+      paths: validBoardState.paths,
+    };
     const result = validateBoardState(noVersion);
     expect(result.valid).toBe(false);
     expect(result.errors.some((e) => e.includes('version'))).toBe(true);
@@ -36,7 +39,9 @@ describe('validateBoardState', () => {
   it('should fail for player with x > 1', () => {
     const result = validateBoardState({
       ...validBoardState,
-      players: [{ id: 'p1', team: 'A', number: 1, x: 1.5, y: 0.5, rotation: 0 }],
+      players: [
+        { id: 'p1', team: 'A', number: 1, x: 1.5, y: 0.5, rotation: 0 },
+      ],
     });
     expect(result.valid).toBe(false);
     expect(result.errors.some((e) => e.includes('x'))).toBe(true);
@@ -45,7 +50,9 @@ describe('validateBoardState', () => {
   it('should fail for player with y < 0', () => {
     const result = validateBoardState({
       ...validBoardState,
-      players: [{ id: 'p1', team: 'A', number: 1, x: 0.5, y: -0.1, rotation: 0 }],
+      players: [
+        { id: 'p1', team: 'A', number: 1, x: 0.5, y: -0.1, rotation: 0 },
+      ],
     });
     expect(result.valid).toBe(false);
   });
@@ -53,7 +60,9 @@ describe('validateBoardState', () => {
   it('should fail for invalid team', () => {
     const result = validateBoardState({
       ...validBoardState,
-      players: [{ id: 'p1', team: 'C', number: 1, x: 0.5, y: 0.5, rotation: 0 }],
+      players: [
+        { id: 'p1', team: 'C', number: 1, x: 0.5, y: 0.5, rotation: 0 },
+      ],
     });
     expect(result.valid).toBe(false);
     expect(result.errors.some((e) => e.includes('team'))).toBe(true);
@@ -62,7 +71,9 @@ describe('validateBoardState', () => {
   it('should fail for player number > 99', () => {
     const result = validateBoardState({
       ...validBoardState,
-      players: [{ id: 'p1', team: 'A', number: 100, x: 0.5, y: 0.5, rotation: 0 }],
+      players: [
+        { id: 'p1', team: 'A', number: 100, x: 0.5, y: 0.5, rotation: 0 },
+      ],
     });
     expect(result.valid).toBe(false);
   });
@@ -70,7 +81,9 @@ describe('validateBoardState', () => {
   it('should fail for rotation > 360', () => {
     const result = validateBoardState({
       ...validBoardState,
-      players: [{ id: 'p1', team: 'A', number: 1, x: 0.5, y: 0.5, rotation: 400 }],
+      players: [
+        { id: 'p1', team: 'A', number: 1, x: 0.5, y: 0.5, rotation: 400 },
+      ],
     });
     expect(result.valid).toBe(false);
   });
@@ -87,7 +100,16 @@ describe('validateBoardState', () => {
   it('should accept valid paths', () => {
     const result = validateBoardState({
       ...validBoardState,
-      paths: [{ id: 'path1', type: 'arrow', points: [{ x: 0.2, y: 0.3 }, { x: 0.8, y: 0.7 }] }],
+      paths: [
+        {
+          id: 'path1',
+          type: 'arrow',
+          points: [
+            { x: 0.2, y: 0.3 },
+            { x: 0.8, y: 0.7 },
+          ],
+        },
+      ],
     });
     expect(result.valid).toBe(true);
   });

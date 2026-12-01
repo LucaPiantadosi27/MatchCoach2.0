@@ -1,7 +1,17 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { PlayerKeyframe, Keyframe, MovementRecording } from 'src/schemes/interfaces';
-import { GenerateSchemeDto, MovementPlan, GeneratedSchemeResult, Waypoint } from '../interfaces/generation.interface';
+import { resolveGeminiModel } from '../../gemini/gemini-model';
+import {
+  PlayerKeyframe,
+  Keyframe,
+  MovementRecording,
+} from 'src/schemes/interfaces';
+import {
+  GenerateSchemeDto,
+  MovementPlan,
+  GeneratedSchemeResult,
+  Waypoint,
+} from '../interfaces/generation.interface';
 
 interface GeminiCandidate {
   content?: {
@@ -16,9 +26,11 @@ interface GeminiResponse {
 
 @Injectable()
 export class GeminiGenerationService {
-  private readonly model = 'gemini-1.5-flash';
-
   constructor(private readonly config: ConfigService) {}
+
+  private get model(): string {
+    return resolveGeminiModel(this.config);
+  }
 
   async generate(dto: GenerateSchemeDto): Promise<GeneratedSchemeResult> {
     const apiKey = this.config.get<string>('GEMINI_API_KEY');
@@ -66,7 +78,10 @@ Coordinate x,y devono essere float 0.0-1.0. Rotazione 0-360. I timestamp devono 
 Non aggiungere testo extra.`;
   }
 
-  private parsePlan(text: string, dto: GenerateSchemeDto): GeneratedSchemeResult {
+  private parsePlan(
+    text: string,
+    dto: GenerateSchemeDto,
+  ): GeneratedSchemeResult {
     const cleaned = text.replace(/```json\n?|```/g, '').trim();
     try {
       const plan = JSON.parse(cleaned) as MovementPlan;
@@ -139,17 +154,21 @@ Non aggiungere testo extra.`;
     after?: Waypoint,
     ts?: number,
   ): { x: number; y: number; rotation: number } {
-    if (!before && !after) return { x: 0.5, y: 0.5, rotation: 0 };
-    if (!before) return { x: after!.x, y: after!.y, rotation: after!.rotation };
-    if (!after) return { x: before!.x, y: before!.y, rotation: before!.rotation };
-    if (before.timestamp === after.timestamp) {
-      return { x: before.x, y: before.y, rotation: before.rotation };
+    if (before && after) {
+      if (before.timestamp === after.timestamp) {
+        return { x: before.x, y: before.y, rotation: before.rotation };
+      }
+      const timestamp = ts ?? before.timestamp;
+      const t =
+        (timestamp - before.timestamp) / (after.timestamp - before.timestamp);
+      const x = before.x + (after.x - before.x) * t;
+      const y = before.y + (after.y - before.y) * t;
+      const rotation = before.rotation + (after.rotation - before.rotation) * t;
+      return { x, y, rotation };
     }
-    const t = (ts! - before.timestamp) / (after.timestamp - before.timestamp);
-    const x = before.x + (after.x - before.x) * t;
-    const y = before.y + (after.y - before.y) * t;
-    const rotation = before.rotation + (after.rotation - before.rotation) * t;
-    return { x, y, rotation };
+    if (before) return { x: before.x, y: before.y, rotation: before.rotation };
+    if (after) return { x: after.x, y: after.y, rotation: after.rotation };
+    return { x: 0.5, y: 0.5, rotation: 0 };
   }
 
   private fallbackPlan(dto: GenerateSchemeDto): GeneratedSchemeResult {

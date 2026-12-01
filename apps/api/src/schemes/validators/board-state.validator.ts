@@ -1,5 +1,3 @@
-import type { BoardState, PlayerState, DrawingPath } from '../interfaces';
-
 export interface ValidationResult {
   valid: boolean;
   errors: string[];
@@ -28,7 +26,9 @@ export function validateBoardState(data: unknown): ValidationResult {
   if (!bs.version || typeof bs.version !== 'string') {
     errors.push('boardState.version is required and must be a string');
   } else if (!['1.0', '2.0'].includes(bs.version)) {
-    errors.push(`boardState.version "${bs.version}" is not supported (allowed: 1.0, 2.0)`);
+    errors.push(
+      `boardState.version "${bs.version}" is not supported (allowed: 1.0, 2.0)`,
+    );
   }
 
   // Players
@@ -77,7 +77,12 @@ function validatePlayer(data: unknown, index: number): string[] {
   }
 
   // number
-  if (typeof p.number !== 'number' || !Number.isInteger(p.number) || p.number < 1 || p.number > 99) {
+  if (
+    typeof p.number !== 'number' ||
+    !Number.isInteger(p.number) ||
+    p.number < 1 ||
+    p.number > 99
+  ) {
     errors.push(`${prefix}.number: must be integer 1–99`);
   }
 
@@ -115,7 +120,10 @@ function validatePath(data: unknown, index: number): string[] {
   }
 
   // type
-  if (!path.type || !['line', 'arrow', 'freehand'].includes(path.type as string)) {
+  if (
+    !path.type ||
+    !['line', 'arrow', 'freehand'].includes(path.type as string)
+  ) {
     errors.push(`${prefix}.type: must be "line", "arrow", or "freehand"`);
   }
 

@@ -4,7 +4,12 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { GeminiService } from '../../gemini/services/gemini.service';
 import { MovementAnalysisEngine } from '../../movement/services/movement-analysis.engine';
 import { AnalyzeVideoJobData } from '../interfaces';
-import { BoardState, MovementRecording, PlayerKeyframe } from '../../schemes/interfaces';
+import {
+  BoardState,
+  MovementRecording,
+  PlayerKeyframe,
+} from '../../schemes/interfaces';
+import { toInputJson } from '../../common/json/to-input-json';
 
 interface FrameDetection {
   timestamp: number;
@@ -23,7 +28,9 @@ export class VideoProcessor extends WorkerHost {
     this.movementEngine = new MovementAnalysisEngine();
   }
 
-  async process(job: Job<AnalyzeVideoJobData>): Promise<{ videoId: string; status: string }> {
+  async process(
+    job: Job<AnalyzeVideoJobData>,
+  ): Promise<{ videoId: string; status: string }> {
     const { videoId } = job.data;
 
     const video = await this.prisma.video.findUnique({
@@ -41,8 +48,15 @@ export class VideoProcessor extends WorkerHost {
     });
 
     try {
-      const recording = this.buildRecording(video.frames as unknown, video.scheme?.boardState as unknown);
-      const board = (video.scheme?.boardState as unknown as BoardState) ?? { version: '2.0', players: [], paths: [] };
+      const recording = this.buildRecording(
+        video.frames,
+        video.scheme?.boardState,
+      );
+      const board = (video.scheme?.boardState as unknown as BoardState) ?? {
+        version: '2.0',
+        players: [],
+        paths: [],
+      };
 
       const report = this.movementEngine.analyze({ board, recording });
       const interpretation = await this.geminiService.interpret(report);
@@ -53,14 +67,14 @@ export class VideoProcessor extends WorkerHost {
           videoId,
           description: interpretation.summary,
           tags: interpretation.tags,
-          movementMetrics: report as any,
+          movementMetrics: toInputJson(report),
           modelName: interpretation.modelName,
           tokenUsage: interpretation.tokenUsage,
         },
         update: {
           description: interpretation.summary,
           tags: interpretation.tags,
-          movementMetrics: report as any,
+          movementMetrics: toInputJson(report),
           modelName: interpretation.modelName,
           tokenUsage: interpretation.tokenUsage,
         },
@@ -81,8 +95,11 @@ export class VideoProcessor extends WorkerHost {
     }
   }
 
-  private buildRecording(frames: unknown, boardState: unknown): MovementRecording {
-    const detectedFrames = (frames as unknown as FrameDetection[] | null) ?? [];
+  private buildRecording(
+    frames: unknown,
+    boardState: unknown,
+  ): MovementRecording {
+    const detectedFrames = (frames as FrameDetection[] | null) ?? [];
 
     if (detectedFrames.length > 1) {
       const first = detectedFrames[0].players;
@@ -97,7 +114,11 @@ export class VideoProcessor extends WorkerHost {
       };
     }
 
-    const board = (boardState as unknown as BoardState | null) ?? { version: '2.0', players: [], paths: [] };
+    const board = (boardState as BoardState | null) ?? {
+      version: '2.0',
+      players: [],
+      paths: [],
+    };
     const initial = board.players.map((p) => ({
       playerId: p.id,
       x: p.x,
