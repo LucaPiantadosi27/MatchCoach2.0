@@ -17,15 +17,11 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const response = ctx.getResponse<Response>();
 
     let status = HttpStatus.INTERNAL_SERVER_ERROR;
-    let message = 'Internal server error';
+    let message: string | string[] = 'Internal server error';
 
     if (exception instanceof HttpException) {
       status = exception.getStatus();
-      const exceptionResponse = exception.getResponse();
-      message =
-        typeof exceptionResponse === 'string'
-          ? exceptionResponse
-          : (exceptionResponse as any).message || exception.message;
+      message = readHttpExceptionMessage(exception);
     } else if (exception instanceof Error) {
       this.logger.error(exception.message, exception.stack);
     }
@@ -36,4 +32,25 @@ export class AllExceptionsFilter implements ExceptionFilter {
       timestamp: new Date().toISOString(),
     });
   }
+}
+
+function readHttpExceptionMessage(exception: HttpException): string | string[] {
+  const body = exception.getResponse();
+  if (typeof body === 'string') {
+    return body || exception.message;
+  }
+  if (typeof body === 'object' && body !== null && 'message' in body) {
+    const raw = body.message;
+    if (typeof raw === 'string') {
+      return raw || exception.message;
+    }
+    if (
+      Array.isArray(raw) &&
+      raw.every((item) => typeof item === 'string') &&
+      raw.length > 0
+    ) {
+      return raw;
+    }
+  }
+  return exception.message;
 }

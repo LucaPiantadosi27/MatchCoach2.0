@@ -1,5 +1,5 @@
 import { MovementAnalysisEngine } from './movement-analysis.engine';
-import { BoardState, MovementRecording, Keyframe } from 'src/schemes/interfaces';
+import { BoardState, MovementRecording } from 'src/schemes/interfaces';
 
 describe('MovementAnalysisEngine', () => {
   const engine = new MovementAnalysisEngine();
@@ -33,14 +33,12 @@ describe('MovementAnalysisEngine', () => {
     const recording: MovementRecording = {
       version: '1.0',
       duration: 2000,
-      initialState: [
-        { playerId: 'p1', x: 0.5, y: 0.5, rotation: 0 },
-      ],
+      initialState: [{ playerId: 'p1', x: 0.5, y: 0.5, rotation: 0 }],
       keyframes: [
         {
           timestamp: 2000,
           players: [{ playerId: 'p1', x: 0.5, y: 0.7, rotation: 90 }],
-        } as Keyframe,
+        },
       ],
     };
 
@@ -71,7 +69,7 @@ describe('MovementAnalysisEngine', () => {
             { playerId: 'p1', x: 0.4, y: 0.5, rotation: 0 },
             { playerId: 'p2', x: 0.6, y: 0.5, rotation: 0 },
           ],
-        } as Keyframe,
+        },
       ],
     };
 

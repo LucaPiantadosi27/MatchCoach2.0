@@ -1,4 +1,8 @@
-import { Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  ForbiddenException,
+} from '@nestjs/common';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue, Job } from 'bullmq';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -12,7 +16,10 @@ export class VideoService {
     private readonly prisma: PrismaService,
   ) {}
 
-  async create(userId: string, dto: { name: string; schemeId?: string; filename?: string }) {
+  async create(
+    userId: string,
+    dto: { name: string; schemeId?: string; filename?: string },
+  ) {
     return this.prisma.video.create({
       data: {
         userId,
@@ -55,8 +62,11 @@ export class VideoService {
     return video;
   }
 
-  async requestAnalysis(videoId: string, userId: string): Promise<Job<AnalyzeVideoJobData, unknown>> {
-    const video = await this.findOne(videoId, userId);
+  async requestAnalysis(
+    videoId: string,
+    userId: string,
+  ): Promise<Job<AnalyzeVideoJobData, unknown>> {
+    await this.findOne(videoId, userId);
 
     await this.prisma.video.update({
       where: { id: videoId },

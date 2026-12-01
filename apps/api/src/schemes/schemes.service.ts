@@ -8,6 +8,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { CreateSchemeDto, UpdateSchemeDto } from './dto';
 import { validateBoardState } from './validators/board-state.validator';
 import { validateMovementRecording } from './validators/movement-recording.validator';
+import { toInputJson } from '../common/json/to-input-json';
 
 @Injectable()
 export class SchemesService {
@@ -35,7 +36,7 @@ export class SchemesService {
     }
 
     // Determine type
-    const type = dto.recording ? 'RECORDING' : (dto.type || 'STATIC');
+    const type = dto.recording ? 'RECORDING' : dto.type || 'STATIC';
 
     return this.prisma.scheme.create({
       data: {
@@ -43,8 +44,8 @@ export class SchemesService {
         name: dto.name,
         description: dto.description,
         type,
-        boardState: dto.boardState as any,
-        recording: dto.recording ? (dto.recording as any) : undefined,
+        boardState: toInputJson(dto.boardState),
+        recording: dto.recording ? toInputJson(dto.recording) : undefined,
         teamId: dto.teamId,
         seasonId: dto.seasonId,
         tags: dto.tags || [],
@@ -52,7 +53,10 @@ export class SchemesService {
     });
   }
 
-  async findAllByUser(userId: string, options?: { teamId?: string; seasonId?: string; tags?: string[] }) {
+  async findAllByUser(
+    userId: string,
+    options?: { teamId?: string; seasonId?: string; tags?: string[] },
+  ) {
     const where: Record<string, unknown> = { userId };
 
     if (options?.teamId) where.teamId = options.teamId;
