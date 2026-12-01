@@ -6,6 +6,7 @@ import { MovementAnalysisEngine } from 'src/movement/services/movement-analysis.
 import { AnalyzeJobData } from 'src/analysis/interfaces';
 import { BoardState, MovementRecording } from 'src/schemes/interfaces';
 import { PlayerState } from 'src/schemes/interfaces';
+import { toInputJson } from 'src/common/json/to-input-json';
 
 @Processor('scheme-insight')
 export class AnalysisProcessor extends WorkerHost {
@@ -19,7 +20,9 @@ export class AnalysisProcessor extends WorkerHost {
     this.movementEngine = new MovementAnalysisEngine();
   }
 
-  async process(job: Job<AnalyzeJobData>): Promise<{ schemeId: string; status: string }> {
+  async process(
+    job: Job<AnalyzeJobData>,
+  ): Promise<{ schemeId: string; status: string }> {
     const { schemeId } = job.data;
 
     const scheme = await this.prisma.scheme.findUnique({
@@ -31,17 +34,18 @@ export class AnalysisProcessor extends WorkerHost {
     }
 
     const board = scheme.boardState as unknown as BoardState;
-    const recording = (scheme.recording as unknown as MovementRecording | null) ?? {
-      version: '1.0',
-      duration: 0,
-      initialState: board.players.map((p: PlayerState) => ({
-        playerId: p.id,
-        x: p.x,
-        y: p.y,
-        rotation: p.rotation,
-      })),
-      keyframes: [],
-    };
+    const recording =
+      (scheme.recording as unknown as MovementRecording | null) ?? {
+        version: '1.0',
+        duration: 0,
+        initialState: board.players.map((p: PlayerState) => ({
+          playerId: p.id,
+          x: p.x,
+          y: p.y,
+          rotation: p.rotation,
+        })),
+        keyframes: [],
+      };
 
     const report = this.movementEngine.analyze({ board, recording });
     const interpretation = await this.geminiService.interpret(report);
@@ -52,14 +56,14 @@ export class AnalysisProcessor extends WorkerHost {
         schemeId,
         description: interpretation.summary,
         tags: interpretation.tags,
-        movementMetrics: report as any,
+        movementMetrics: toInputJson(report),
         modelName: interpretation.modelName,
         tokenUsage: interpretation.tokenUsage,
       },
       update: {
         description: interpretation.summary,
         tags: interpretation.tags,
-        movementMetrics: report as any,
+        movementMetrics: toInputJson(report),
         modelName: interpretation.modelName,
         tokenUsage: interpretation.tokenUsage,
       },

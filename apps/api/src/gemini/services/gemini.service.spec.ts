@@ -1,6 +1,20 @@
 import { ConfigService } from '@nestjs/config';
 import { GeminiService } from './gemini.service';
 import { MovementAnalysisReport } from 'src/movement/interfaces';
+import { DEFAULT_GEMINI_MODEL } from '../gemini-model';
+
+function configWith(env: Record<string, string | undefined>): ConfigService {
+  return {
+    get: (key: string) => env[key],
+  } as unknown as ConfigService;
+}
+
+function jsonResponse(body: unknown): Response {
+  return {
+    ok: true,
+    json: () => Promise.resolve(body),
+  } as Response;
+}
 
 describe('GeminiService', () => {
   const sampleReport: MovementAnalysisReport = {
@@ -49,7 +63,7 @@ describe('GeminiService', () => {
   };
 
   it('returns a fallback when no API key is configured', async () => {
-    const config = { get: jest.fn().mockReturnValue(undefined) } as unknown as ConfigService;
+    const config = configWith({});
     const service = new GeminiService(config);
 
     const result = await service.interpret(sampleReport);
@@ -61,7 +75,7 @@ describe('GeminiService', () => {
   });
 
   it('parses a valid Gemini JSON response', async () => {
-    const config = { get: jest.fn().mockReturnValue('fake-key') } as unknown as ConfigService;
+    const config = configWith({ GEMINI_API_KEY: 'fake-key' });
     const service = new GeminiService(config);
 
     const fakeResponse = {
@@ -71,9 +85,8 @@ describe('GeminiService', () => {
       suggestedImprovements: ['Coprire la fascia opposta'],
     };
 
-    const fetchSpy = jest.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
-      ok: true,
-      json: jest.fn().mockResolvedValue({
+    const fetchSpy = jest.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      jsonResponse({
         candidates: [
           {
             content: {
@@ -83,26 +96,33 @@ describe('GeminiService', () => {
         ],
         usageMetadata: { totalTokenCount: 120 },
       }),
-    } as any);
+    );
 
     const result = await service.interpret(sampleReport);
 
     expect(result.summary).toBe(fakeResponse.summary);
     expect(result.tags).toEqual(fakeResponse.tags);
     expect(result.confidence).toBe(fakeResponse.confidence);
-    expect(result.suggestedImprovements).toEqual(fakeResponse.suggestedImprovements);
+    expect(result.suggestedImprovements).toEqual(
+      fakeResponse.suggestedImprovements,
+    );
     expect(result.tokenUsage).toBe(120);
+    expect(fetchSpy).toHaveBeenCalledWith(
+      expect.stringContaining(
+        `/models/${DEFAULT_GEMINI_MODEL}:generateContent`,
+      ),
+      expect.objectContaining({ method: 'POST' }),
+    );
 
     fetchSpy.mockRestore();
   });
 
   it('falls back on a malformed JSON response', async () => {
-    const config = { get: jest.fn().mockReturnValue('fake-key') } as unknown as ConfigService;
+    const config = configWith({ GEMINI_API_KEY: 'fake-key' });
     const service = new GeminiService(config);
 
-    const fetchSpy = jest.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
-      ok: true,
-      json: jest.fn().mockResolvedValue({
+    const fetchSpy = jest.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      jsonResponse({
         candidates: [
           {
             content: {
@@ -111,7 +131,7 @@ describe('GeminiService', () => {
           },
         ],
       }),
-    } as any);
+    );
 
     const result = await service.interpret(sampleReport);
 

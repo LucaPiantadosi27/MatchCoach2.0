@@ -1,5 +1,6 @@
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe, Logger } from '@nestjs/common';
+import type { Response } from 'express';
 import helmet from 'helmet';
 import { AppModule } from './app.module';
 import { AllExceptionsFilter } from './common/filters/http-exception.filter';
@@ -26,8 +27,7 @@ async function bootstrap() {
 
   app.useGlobalFilters(new AllExceptionsFilter());
 
-  const server = app.getHttpAdapter().getInstance();
-  server.get('/', (req: any, res: any) => {
+  app.getHttpAdapter().get('/', (_req, res: Response) => {
     res.json({
       name: 'MatchCoach-AI API',
       status: 'running',
@@ -51,4 +51,4 @@ async function bootstrap() {
   const logger = new Logger('Bootstrap');
   logger.log(`MatchCoach-AI API running on port ${port}`);
 }
-bootstrap();
+void bootstrap();

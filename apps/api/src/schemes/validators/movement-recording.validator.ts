@@ -24,7 +24,9 @@ export function validateMovementRecording(data: unknown): ValidationResult {
   if (!rec.version || typeof rec.version !== 'string') {
     errors.push('recording.version: required string');
   } else if (!['1.0'].includes(rec.version)) {
-    errors.push(`recording.version "${rec.version}" is not supported (allowed: 1.0)`);
+    errors.push(
+      `recording.version "${rec.version}" is not supported (allowed: 1.0)`,
+    );
   }
 
   // Duration
@@ -68,13 +70,20 @@ export function validateMovementRecording(data: unknown): ValidationResult {
         errors.push(`${prefix}.timestamp: must be a non-negative number`);
       } else {
         if (keyframe.timestamp <= lastTimestamp) {
-          errors.push(`${prefix}.timestamp: must be greater than previous (${lastTimestamp})`);
+          errors.push(
+            `${prefix}.timestamp: must be greater than previous (${lastTimestamp})`,
+          );
         }
-        lastTimestamp = keyframe.timestamp as number;
+        lastTimestamp = keyframe.timestamp;
 
         // Check timestamp doesn't exceed duration
-        if (typeof rec.duration === 'number' && keyframe.timestamp > rec.duration) {
-          errors.push(`${prefix}.timestamp: exceeds recording duration (${rec.duration}ms)`);
+        if (
+          typeof rec.duration === 'number' &&
+          keyframe.timestamp > rec.duration
+        ) {
+          errors.push(
+            `${prefix}.timestamp: exceeds recording duration (${rec.duration}ms)`,
+          );
         }
       }
 
@@ -83,7 +92,10 @@ export function validateMovementRecording(data: unknown): ValidationResult {
         errors.push(`${prefix}.players: must be an array`);
       } else {
         keyframe.players.forEach((pk: unknown, pi: number) => {
-          const pkErrors = validatePlayerKeyframe(pk, `${prefix}.players[${pi}]`);
+          const pkErrors = validatePlayerKeyframe(
+            pk,
+            `${prefix}.players[${pi}]`,
+          );
           errors.push(...pkErrors);
         });
       }

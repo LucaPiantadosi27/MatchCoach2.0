@@ -7,6 +7,7 @@ import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import * as bcrypt from 'bcrypt';
 import { PrismaService } from '../prisma/prisma.service';
+import type { StringValue } from 'ms';
 import { RegisterDto, LoginDto } from './dto';
 
 interface TokenPayload {
@@ -85,7 +86,10 @@ export class AuthService {
     return tokens;
   }
 
-  async refreshTokens(userId: string, refreshToken: string): Promise<AuthTokens> {
+  async refreshTokens(
+    userId: string,
+    refreshToken: string,
+  ): Promise<AuthTokens> {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
     });
@@ -125,11 +129,17 @@ export class AuthService {
     const [accessToken, refreshToken] = await Promise.all([
       this.jwtService.signAsync(payload, {
         secret: this.configService.get<string>('JWT_SECRET'),
-        expiresIn: this.configService.get<string>('JWT_EXPIRATION', '15m') as any,
+        expiresIn: readExpiresIn(
+          this.configService.get<string>('JWT_EXPIRATION'),
+          '15m',
+        ),
       }),
       this.jwtService.signAsync(payload, {
         secret: this.configService.get<string>('JWT_REFRESH_SECRET'),
-        expiresIn: this.configService.get<string>('JWT_REFRESH_EXPIRATION', '7d') as any,
+        expiresIn: readExpiresIn(
+          this.configService.get<string>('JWT_REFRESH_EXPIRATION'),
+          '7d',
+        ),
       }),
     ]);
 
@@ -146,4 +156,32 @@ export class AuthService {
       data: { refreshToken: hashedRefreshToken },
     });
   }
+}
+
+const DURATION_UNIT =
+  /^(?:ms|msec|msecs|millisecond|milliseconds|s|sec|secs|second|seconds|m|min|mins|minute|minutes|h|hr|hrs|hour|hours|d|day|days|w|week|weeks|y|yr|yrs|year|years)$/i;
+
+function isStringValue(value: string): value is StringValue {
+  const match = /^(\d+(?:\.\d+)?)(?:\s*([A-Za-z]+))?$/.exec(value);
+  if (!match) {
+    return false;
+  }
+  const unit = match[2];
+  return unit === undefined || DURATION_UNIT.test(unit);
+}
+
+function readExpiresIn(
+  value: string | undefined,
+  fallback: StringValue,
+): StringValue {
+  if (value === undefined || value.trim() === '') {
+    return fallback;
+  }
+  const trimmed = value.trim();
+  if (!isStringValue(trimmed)) {
+    throw new Error(
+      `Invalid JWT duration "${trimmed}". Use milliseconds or an ms string such as 15m or 7d.`,
+    );
+  }
+  return trimmed;
 }

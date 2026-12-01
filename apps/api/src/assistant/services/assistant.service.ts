@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../../prisma/prisma.service';
+import { resolveGeminiModel } from '../../gemini/gemini-model';
 import { AskDto, AskResponse } from '../interfaces';
 
 interface GeminiCandidate {
@@ -15,12 +16,14 @@ interface GeminiResponse {
 
 @Injectable()
 export class AssistantService {
-  private readonly model = 'gemini-1.5-flash';
-
   constructor(
     private readonly config: ConfigService,
     private readonly prisma: PrismaService,
   ) {}
+
+  private get model(): string {
+    return resolveGeminiModel(this.config);
+  }
 
   async ask(dto: AskDto, userId: string): Promise<AskResponse> {
     if (dto.channel === 'B' && !dto.schemeId) {
