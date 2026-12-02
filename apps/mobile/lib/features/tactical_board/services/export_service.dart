@@ -1,12 +1,12 @@
 import 'dart:typed_data';
 import 'dart:ui' as ui;
-// ignore: avoid_web_libraries_in_flutter
-import 'dart:html' as html;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matchcoach_mobile/features/auth/providers/auth_providers.dart';
 import 'package:matchcoach_mobile/features/tactical_board/data/snapshot_repository.dart';
+import 'web_download_stub.dart'
+    if (dart.library.html) 'web_download_web.dart' as web_download;
 
 class ExportService {
   static Future<Uint8List?> exportAsImage(GlobalKey repaintBoundaryKey) async {
@@ -104,12 +104,7 @@ class ExportService {
 
     // Trigger browser download
     try {
-      final blob = html.Blob([imageBytes], 'image/png');
-      final url = html.Url.createObjectUrlFromBlob(blob);
-      html.AnchorElement(href: url)
-        ..setAttribute('download', '${fileName}_${DateTime.now().millisecondsSinceEpoch}.png')
-        ..click();
-      html.Url.revokeObjectUrl(url);
+      web_download.downloadPng(imageBytes, fileName);
 
       if (context.mounted) {
         ScaffoldMessenger.of(context).clearSnackBars();

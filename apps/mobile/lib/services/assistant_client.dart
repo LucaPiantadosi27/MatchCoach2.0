@@ -22,8 +22,8 @@ class AssistantClient {
     final body = {
       'channel': channel,
       'question': question,
-      if (schemeId != null) 'schemeId': schemeId,
-      if (matchContext != null) 'matchContext': matchContext,
+      'schemeId': ?schemeId,
+      'matchContext': ?matchContext,
     };
 
     final response = await _dio.post<Map<String, dynamic>>(

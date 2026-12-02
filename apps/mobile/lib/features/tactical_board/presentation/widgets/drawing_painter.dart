@@ -10,7 +10,7 @@ class DrawingPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    for (final path in [...paths, if (currentPath != null) currentPath!]) {
+    for (final path in [...paths, ?currentPath]) {
       if (path.points.length < 2) continue;
       _drawPath(canvas, size, path);
     }

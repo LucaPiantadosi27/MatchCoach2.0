@@ -746,7 +746,7 @@ class _TacticalBoardPageState extends ConsumerState<TacticalBoardScreen> {
     );
   }
 
-  Widget _buildField(boardState) {
+  Widget _buildField(BoardState boardState) {
     final background = ref.watch(fieldBackgroundProvider);
 
     return LayoutBuilder(

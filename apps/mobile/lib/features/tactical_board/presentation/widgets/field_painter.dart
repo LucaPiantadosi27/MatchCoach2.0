@@ -1,10 +1,6 @@
 import 'package:flutter/material.dart';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
-// ignore: avoid_web_libraries_in_flutter
-import 'dart:html' as html;
-// ignore: avoid_web_libraries_in_flutter
-import 'dart:ui_web' as ui_web;
 import 'package:matchcoach_mobile/features/tactical_board/data/models/field_background.dart';
 import 'package:matchcoach_mobile/features/tactical_board/providers/board_provider.dart';
 
@@ -24,53 +20,14 @@ class FieldBackground$View extends StatefulWidget {
 }
 
 class _FieldBackground$ViewState extends State<FieldBackground$View> {
-  static const _kParquetViewType = 'field-parquet-bg';
-  static bool _parquetRegistered = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _registerParquetView();
-  }
-
-  void _registerParquetView() {
-    if (_parquetRegistered) return;
-    _parquetRegistered = true;
-    // Flutter Web serves assets at 'assets/' prefix in debug mode
-    const assetUrl = 'assets/images/parquet-chiaro.jpg';
-    debugPrint('🪵 Registering parquet HtmlElementView with url: $assetUrl');
-    ui_web.platformViewRegistry.registerViewFactory(
-      _kParquetViewType,
-      (int _) {
-        final div = html.DivElement()
-          ..style.width = '100%'
-          ..style.height = '100%'
-          ..style.backgroundImage = 'url($assetUrl)'
-          ..style.backgroundSize = 'auto'
-          ..style.backgroundRepeat = 'repeat';
-        return div;
-      },
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
-    final isParquet = widget.background.type == FieldBackgroundType.parquetLight;
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        if (isParquet)
-          const HtmlElementView(viewType: _kParquetViewType)
-        else
-          Container(color: widget.background.solidColor),
-        CustomPaint(
-          painter: FieldPainter(
-            background: widget.background,
-            viewMode: widget.viewMode,
-          ),
-          child: const SizedBox.expand(),
-        ),
-      ],
+    return CustomPaint(
+      painter: FieldPainter(
+        background: widget.background,
+        viewMode: widget.viewMode,
+      ),
+      child: const SizedBox.expand(),
     );
   }
 }
@@ -424,7 +381,7 @@ class FieldPainter extends CustomPainter {
         break;
 
       case FieldBackgroundType.parquetLight:
-        // HtmlElementView handles the image background
+        _drawGeneratedParquet(canvas, size, true);
         break;
     }
   }
@@ -457,7 +414,6 @@ class FieldPainter extends CustomPainter {
     }
   }
 
-  // ignore: unused_element
   void _drawGeneratedParquet(Canvas canvas, Size size, bool isLight) {
     // Base parquet color
     final baseColor = isLight ? const Color(0xFFD4A574) : const Color(0xFF8B6F47);

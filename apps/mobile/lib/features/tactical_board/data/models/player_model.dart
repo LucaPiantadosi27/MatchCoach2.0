@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+// Ball is uppercase for compatibility with serialized board data.
+// ignore: constant_identifier_names
 enum TeamType { A, B, Ball }
 
 class PlayerModel {

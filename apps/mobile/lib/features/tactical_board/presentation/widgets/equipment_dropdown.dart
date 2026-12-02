@@ -24,15 +24,17 @@ class EquipmentDropdown extends ConsumerWidget {
             color: AppTheme.textSecondary,
           ),
           SizedBox(width: 12),
-          Text(
-            'Aggiungi attrezzatura',
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: AppTheme.textPrimary,
+          Expanded(
+            child: Text(
+              'Aggiungi attrezzatura',
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: AppTheme.textPrimary,
+              ),
+              overflow: TextOverflow.ellipsis,
             ),
           ),
-          Spacer(),
           Icon(
             Icons.keyboard_arrow_down,
             size: 20,
