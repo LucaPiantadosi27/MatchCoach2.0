@@ -45,3 +45,7 @@ coverage/
 # Logs
 *.log
 logs/
+
+# Credentials Accessi
+Coach (FREE)	coach@matchcoach.dev	coach123456
+Admin	admin@matchcoach.dev	admin123456
