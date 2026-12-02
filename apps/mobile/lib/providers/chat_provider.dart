@@ -2,10 +2,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
 import '../models/chat_message.dart';
+import '../services/api_client.dart';
 import '../services/assistant_client.dart';
 
 final assistantClientProvider = Provider<AssistantClient>((ref) {
-  return AssistantClient();
+  return AssistantClient(dio: ref.watch(apiClientProvider));
 });
 
 final chatProvider =

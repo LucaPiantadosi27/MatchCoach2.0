@@ -13,6 +13,7 @@ import '../screens/matches/calendar_screen.dart';
 import '../screens/matches/dashboard_screen.dart';
 import '../screens/shell/main_shell.dart';
 import '../screens/tactical_chat_screen.dart';
+import '../screens/recordings/recording_viewer_screen.dart';
 
 class AppRouter {
   static const String splash = '/';
@@ -115,6 +116,10 @@ class AppRouter {
         GoRoute(
           path: assistant,
           builder: (context, state) => const TacticalChatScreen(),
+        ),
+        GoRoute(
+          path: '/recording/:id',
+          builder: (context, state) => RecordingViewerScreen(recordingId: state.pathParameters['id']!),
         ),
         GoRoute(
           path: calendar,

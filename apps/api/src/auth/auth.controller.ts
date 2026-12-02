@@ -5,6 +5,7 @@ import {
   UseGuards,
   HttpCode,
   HttpStatus,
+  Get,
 } from '@nestjs/common';
 import { AuthService } from './auth.service';
 import { RegisterDto, LoginDto } from './dto';
@@ -32,6 +33,12 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   refresh(@CurrentUser() user: { id: string; refreshToken: string }) {
     return this.authService.refreshTokens(user.id, user.refreshToken);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Get('me')
+  me(@CurrentUser('id') userId: string) {
+    return this.authService.getProfile(userId);
   }
 
   @UseGuards(JwtAuthGuard)

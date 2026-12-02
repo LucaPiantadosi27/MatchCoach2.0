@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'api_client.dart';
 
 class AssistantClient {
   late final Dio _dio;
@@ -7,7 +8,7 @@ class AssistantClient {
     _dio = dio ??
         Dio(
           BaseOptions(
-            baseUrl: baseUrl ?? 'http://localhost:3000/api',
+            baseUrl: baseUrl ?? apiBaseUrl,
             headers: {'Content-Type': 'application/json'},
           ),
         );

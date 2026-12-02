@@ -1,27 +1,31 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../design_system/components/app_button.dart';
+import '../../design_system/components/app_snackbar.dart';
 import '../../design_system/components/app_text_field.dart';
 import '../../design_system/tokens/app_colors.dart';
 import '../../design_system/tokens/app_spacing.dart';
 import '../../design_system/tokens/app_typography.dart';
+import '../../features/auth/providers/auth_providers.dart';
 
-class RegisterScreen extends StatefulWidget {
+class RegisterScreen extends ConsumerStatefulWidget {
   final VoidCallback? onRegister;
   final VoidCallback? onLogin;
 
   const RegisterScreen({super.key, this.onRegister, this.onLogin});
 
   @override
-  State<RegisterScreen> createState() => _RegisterScreenState();
+  ConsumerState<RegisterScreen> createState() => _RegisterScreenState();
 }
 
-class _RegisterScreenState extends State<RegisterScreen> {
+class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final _confirmController = TextEditingController();
   String? _emailError;
   String? _passwordError;
   String? _confirmError;
+  bool _loading = false;
 
   bool _validate() {
     setState(() {
@@ -38,10 +42,17 @@ class _RegisterScreenState extends State<RegisterScreen> {
     return _emailError == null && _passwordError == null && _confirmError == null;
   }
 
-  void _submit() {
+  Future<void> _submit() async {
     if (!_validate()) return;
-    // TODO: chiama auth client
-    widget.onRegister?.call();
+    setState(() => _loading = true);
+    await ref.read(authProvider.notifier).signUp(_emailController.text.trim(), _passwordController.text);
+    if (!mounted) return;
+    setState(() => _loading = false);
+    if (ref.read(authProvider).hasError) {
+      AppSnackbar.show(context, 'Registrazione non riuscita: email già usata o server non raggiungibile', variant: AppSnackbarVariant.error);
+    } else {
+      widget.onRegister?.call();
+    }
   }
 
   @override
@@ -90,6 +101,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
               const SizedBox(height: AppSpacing.lg),
               AppButton(
                 label: 'Registrati',
+                isLoading: _loading,
                 onPressed: _submit,
                 expanded: true,
               ),

@@ -118,6 +118,17 @@ export class AuthService {
     return tokens;
   }
 
+  async getProfile(userId: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, email: true, role: true, firstName: true, lastName: true },
+    });
+    if (!user) {
+      throw new UnauthorizedException();
+    }
+    return user;
+  }
+
   async logout(userId: string): Promise<void> {
     await this.prisma.user.update({
       where: { id: userId },

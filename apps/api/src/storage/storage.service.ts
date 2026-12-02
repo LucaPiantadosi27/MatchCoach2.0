@@ -43,6 +43,10 @@ export class StorageService implements OnModuleInit {
     return this.client.presignedGetObject(bucket, objectName, expiry);
   }
 
+  async downloadToFile(bucket: string, objectName: string, filePath: string): Promise<void> {
+    await this.client.fGetObject(bucket, objectName, filePath);
+  }
+
   async deleteObject(bucket: string, objectName: string): Promise<void> {
     await this.client.removeObject(bucket, objectName);
   }

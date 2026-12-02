@@ -5,6 +5,7 @@ import { GeminiService } from '../../gemini/services/gemini.service';
 import { AnalyzeVideoJobData } from '../interfaces';
 import { MovementAnalysisReport } from '../../movement/interfaces';
 import { TacticalInterpretation } from '../../gemini/interfaces';
+import { VideoTrackingService } from '../services/video-tracking.service';
 
 const boardState = {
   version: '2.0',
@@ -87,6 +88,7 @@ describe('VideoProcessor', () => {
   const processor = new VideoProcessor(
     mockPrisma as unknown as PrismaService,
     mockGemini as unknown as GeminiService,
+    { track: jest.fn() } as unknown as VideoTrackingService,
   );
 
   beforeEach(() => {

@@ -2,6 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:matchcoach_mobile/app.dart';
+import 'package:matchcoach_mobile/features/auth/providers/auth_providers.dart';
+
+class _FakeAuth extends AuthNotifier {
+  _FakeAuth(Ref ref) : super(ref);
+
+  @override
+  Future<void> signIn(String email, String password) async {
+    state = AsyncValue.data(UserModel(id: 'user-test', email: email));
+  }
+}
 
 Future<void> pumpPastSplash(WidgetTester tester) async {
   await tester.pump(const Duration(seconds: 2, milliseconds: 100));
@@ -9,7 +19,10 @@ Future<void> pumpPastSplash(WidgetTester tester) async {
 }
 
 Future<void> pumpMatchCoachApp(WidgetTester tester) async {
-  await tester.pumpWidget(const ProviderScope(child: MatchCoachApp()));
+  await tester.pumpWidget(ProviderScope(
+    overrides: [authProvider.overrideWith((ref) => _FakeAuth(ref))],
+    child: const MatchCoachApp(),
+  ));
 }
 
 void main() {

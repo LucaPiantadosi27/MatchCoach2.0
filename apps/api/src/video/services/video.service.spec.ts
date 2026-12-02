@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { getQueueToken } from '@nestjs/bullmq';
 import { VideoService } from './video.service';
 import { PrismaService } from '../../prisma/prisma.service';
+import { StorageService } from '../../storage/storage.service';
 
 describe('VideoService', () => {
   let service: VideoService;
@@ -31,6 +32,10 @@ describe('VideoService', () => {
         {
           provide: getQueueToken('video-analysis'),
           useValue: mockQueue,
+        },
+        {
+          provide: StorageService,
+          useValue: { getPresignedUploadUrl: jest.fn() },
         },
       ],
     }).compile();

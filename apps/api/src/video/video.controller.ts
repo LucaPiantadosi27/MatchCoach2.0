@@ -37,6 +37,14 @@ export class VideoController {
     return this.videoService.findOne(id, userId);
   }
 
+  @Post(':id/upload-url')
+  async uploadUrl(
+    @Param('id') id: string,
+    @CurrentUser('id') userId: string,
+  ) {
+    return this.videoService.createUploadUrl(id, userId);
+  }
+
   @Post(':id/analyze')
   async analyze(
     @Param('id') id: string,

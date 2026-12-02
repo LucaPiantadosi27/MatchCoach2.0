@@ -11,6 +11,7 @@ import { AnalyzeVideoJobData } from '../interfaces';
 import { MovementAnalysisReport } from '../../movement/interfaces';
 import { TacticalInterpretation } from '../../gemini/interfaces';
 import { toInputJson } from '../../common/json/to-input-json';
+import { VideoTrackingService } from '../services/video-tracking.service';
 
 const hasDatabase = Boolean(process.env.DATABASE_URL);
 
@@ -128,6 +129,7 @@ const frames = [
       const processor = new VideoProcessor(
         prisma as unknown as PrismaService,
         gemini as unknown as GeminiService,
+        { track: jest.fn() } as unknown as VideoTrackingService,
       );
       const result = await processor.process({
         data: { videoId: video.id, userId: user.id },

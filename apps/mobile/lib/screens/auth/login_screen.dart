@@ -1,25 +1,29 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../design_system/components/app_button.dart';
+import '../../design_system/components/app_snackbar.dart';
 import '../../design_system/components/app_text_field.dart';
 import '../../design_system/tokens/app_colors.dart';
 import '../../design_system/tokens/app_spacing.dart';
 import '../../design_system/tokens/app_typography.dart';
+import '../../features/auth/providers/auth_providers.dart';
 
-class LoginScreen extends StatefulWidget {
+class LoginScreen extends ConsumerStatefulWidget {
   final VoidCallback? onLogin;
   final VoidCallback? onRegister;
 
   const LoginScreen({super.key, this.onLogin, this.onRegister});
 
   @override
-  State<LoginScreen> createState() => _LoginScreenState();
+  ConsumerState<LoginScreen> createState() => _LoginScreenState();
 }
 
-class _LoginScreenState extends State<LoginScreen> {
+class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   String? _emailError;
   String? _passwordError;
+  bool _loading = false;
 
   bool _validate() {
     setState(() {
@@ -33,10 +37,17 @@ class _LoginScreenState extends State<LoginScreen> {
     return _emailError == null && _passwordError == null;
   }
 
-  void _submit() {
+  Future<void> _submit() async {
     if (!_validate()) return;
-    // TODO: chiama auth client
-    widget.onLogin?.call();
+    setState(() => _loading = true);
+    await ref.read(authProvider.notifier).signIn(_emailController.text.trim(), _passwordController.text);
+    if (!mounted) return;
+    setState(() => _loading = false);
+    if (ref.read(authProvider).hasError) {
+      AppSnackbar.show(context, 'Credenziali non valide o server non raggiungibile', variant: AppSnackbarVariant.error);
+    } else {
+      widget.onLogin?.call();
+    }
   }
 
   @override
@@ -77,6 +88,7 @@ class _LoginScreenState extends State<LoginScreen> {
               const SizedBox(height: AppSpacing.lg),
               AppButton(
                 label: 'Accedi',
+                isLoading: _loading,
                 onPressed: _submit,
                 expanded: true,
               ),

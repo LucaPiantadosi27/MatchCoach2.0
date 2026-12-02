@@ -7,6 +7,9 @@ import { InjectQueue } from '@nestjs/bullmq';
 import { Queue, Job } from 'bullmq';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AnalyzeVideoJobData } from '../interfaces';
+import { StorageService } from '../../storage/storage.service';
+
+export const VIDEO_BUCKET = 'videos';
 
 @Injectable()
 export class VideoService {
@@ -14,6 +17,7 @@ export class VideoService {
     @InjectQueue('video-analysis')
     private readonly videoQueue: Queue<AnalyzeVideoJobData, unknown>,
     private readonly prisma: PrismaService,
+    private readonly storage: StorageService,
   ) {}
 
   async create(
@@ -60,6 +64,19 @@ export class VideoService {
     }
 
     return video;
+  }
+
+  async createUploadUrl(videoId: string, userId: string) {
+    const video = await this.findOne(videoId, userId);
+    const storageKey = `${userId}/${video.id}/${video.filename ?? 'source.mp4'}`;
+    const uploadUrl = await this.storage.getPresignedUploadUrl(VIDEO_BUCKET, storageKey);
+
+    await this.prisma.video.update({
+      where: { id: videoId },
+      data: { storageKey, status: 'PENDING' },
+    });
+
+    return { uploadUrl, storageKey };
   }
 
   async requestAnalysis(

@@ -10,18 +10,11 @@ import {
   PlayerKeyframe,
 } from '../../schemes/interfaces';
 import { toInputJson } from '../../common/json/to-input-json';
-
-interface DetectedPlayer {
-  playerId: string;
-  x: number;
-  y: number;
-  rotation?: number;
-}
-
-interface FrameDetection {
-  timestamp: number;
-  players: DetectedPlayer[];
-}
+import {
+  DetectedPlayer,
+  FrameDetection,
+  VideoTrackingService,
+} from '../services/video-tracking.service';
 
 @Processor('video-analysis')
 export class VideoProcessor extends WorkerHost {
@@ -30,6 +23,7 @@ export class VideoProcessor extends WorkerHost {
   constructor(
     private readonly prisma: PrismaService,
     private readonly geminiService: GeminiService,
+    private readonly tracking: VideoTrackingService,
   ) {
     super();
     this.movementEngine = new MovementAnalysisEngine();
@@ -55,8 +49,18 @@ export class VideoProcessor extends WorkerHost {
     });
 
     try {
+      let frames: unknown = video.frames;
+      if (video.storageKey) {
+        const detected = await this.tracking.track(video.storageKey);
+        frames = detected;
+        await this.prisma.video.update({
+          where: { id: videoId },
+          data: { frames: toInputJson(detected) },
+        });
+      }
+
       const recording = this.buildRecording(
-        video.frames,
+        frames,
         video.scheme?.boardState,
       );
       const board = (video.scheme?.boardState as unknown as BoardState) ?? {
