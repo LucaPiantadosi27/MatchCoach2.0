@@ -60,7 +60,7 @@ void main() {
     Future<void> tapTab(String label) async {
       await tester.tap(
         find.descendant(
-          of: find.byType(BottomNavigationBar),
+          of: find.byType(BottomAppBar),
           matching: find.text(label),
         ),
       );
@@ -73,7 +73,7 @@ void main() {
     await tapTab('Schemi');
     expect(find.text('SCHEMI'), findsOneWidget);
 
-    await tapTab('Video');
+    await tapTab('Video AI');
     expect(find.text('ANALISI VIDEO'), findsOneWidget);
 
     await tapTab('Partite');
