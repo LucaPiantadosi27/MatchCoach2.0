@@ -41,14 +41,6 @@ class MainShell extends StatelessWidget {
           label: e.$2,
         )).toList(),
       ),
-      floatingActionButton: currentIndex == 0
-          ? FloatingActionButton(
-              backgroundColor: AppColors.brandPrimary,
-              foregroundColor: AppColors.textOnBrand,
-              onPressed: () => context.push('/assistant'),
-              child: const Icon(Icons.auto_awesome),
-            )
-          : null,
     );
   }
 

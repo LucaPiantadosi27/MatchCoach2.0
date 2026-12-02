@@ -105,11 +105,17 @@ class _ChatBubble extends StatelessWidget {
           crossAxisAlignment:
               isUser ? CrossAxisAlignment.end : CrossAxisAlignment.start,
           children: [
-            Text(message.text),
+            Text(
+              message.text,
+              style: const TextStyle(color: Colors.black87),
+            ),
             if (message.sources != null && message.sources!.isNotEmpty)
               Text(
                 'Fonti: ${message.sources!.join(', ')}',
-                style: Theme.of(context).textTheme.bodySmall,
+                style: Theme.of(context)
+                    .textTheme
+                    .bodySmall
+                    ?.copyWith(color: Colors.black54),
               ),
           ],
         ),

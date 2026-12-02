@@ -27,7 +27,7 @@ class HomeScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor: AppColors.backgroundBase,
       body: SafeArea(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(AppSpacing.lg),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -43,12 +43,13 @@ class HomeScreen extends StatelessWidget {
               const SizedBox(height: AppSpacing.xl),
               Text('SNAPSHOT RECENTI', style: AppTypography.label),
               const SizedBox(height: AppSpacing.md),
-              Expanded(child: _buildRecentSnapshots()),
+              _buildRecentSnapshots(),
             ],
           ),
         ),
       ),
       floatingActionButton: FloatingActionButton.extended(
+        heroTag: 'home-assistant-fab',
         backgroundColor: AppColors.brandPrimary,
         foregroundColor: AppColors.textOnBrand,
         onPressed: onAssistant,
@@ -142,6 +143,8 @@ class HomeScreen extends StatelessWidget {
     }
 
     return ListView.builder(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
       itemCount: snapshots.length,
       itemBuilder: (context, i) {
         final (name, timeAgo) = snapshots[i];

@@ -12,8 +12,7 @@ import '../screens/matches/matches_screen.dart';
 import '../screens/matches/calendar_screen.dart';
 import '../screens/matches/dashboard_screen.dart';
 import '../screens/shell/main_shell.dart';
-
-final _rootNavigatorKey = GlobalKey<NavigatorState>();
+import '../screens/tactical_chat_screen.dart';
 
 class AppRouter {
   static const String splash = '/';
@@ -27,13 +26,16 @@ class AppRouter {
   static const String matches = '/matches';
   static const String calendar = '/calendar';
   static const String dashboard = '/dashboard';
+  static const String assistant = '/assistant';
 
   static GoRouter create({
     bool showOnboarding = true,
     bool isAuthenticated = false,
   }) {
+    final rootNavigatorKey = GlobalKey<NavigatorState>();
+
     return GoRouter(
-      navigatorKey: _rootNavigatorKey,
+      navigatorKey: rootNavigatorKey,
       initialLocation: splash,
       routes: [
         GoRoute(
@@ -78,7 +80,7 @@ class AppRouter {
               onBoard: () => context.go(board),
               onSchemes: () => context.go(schemes),
               onVideo: () => context.go(video),
-              onAssistant: () => context.push('/assistant'),
+              onAssistant: () => context.push(assistant),
             ),
           ),
         ),
@@ -109,6 +111,10 @@ class AppRouter {
             currentIndex: 4,
             child: const MatchesScreen(),
           ),
+        ),
+        GoRoute(
+          path: assistant,
+          builder: (context, state) => const TacticalChatScreen(),
         ),
         GoRoute(
           path: calendar,
