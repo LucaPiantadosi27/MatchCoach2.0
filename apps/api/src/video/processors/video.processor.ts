@@ -11,9 +11,16 @@ import {
 } from '../../schemes/interfaces';
 import { toInputJson } from '../../common/json/to-input-json';
 
+interface DetectedPlayer {
+  playerId: string;
+  x: number;
+  y: number;
+  rotation?: number;
+}
+
 interface FrameDetection {
   timestamp: number;
-  players: PlayerKeyframe[];
+  players: DetectedPlayer[];
 }
 
 @Processor('video-analysis')
@@ -99,13 +106,16 @@ export class VideoProcessor extends WorkerHost {
     frames: unknown,
     boardState: unknown,
   ): MovementRecording {
-    const detectedFrames = (frames as FrameDetection[] | null) ?? [];
+    const detectedFrames = this.readDetections(frames);
 
-    if (detectedFrames.length > 1) {
-      const first = detectedFrames[0].players;
-      const keyframes = detectedFrames
-        .slice(1)
-        .map((f) => ({ timestamp: f.timestamp, players: f.players }));
+    if (detectedFrames && detectedFrames.length > 1) {
+      const first = detectedFrames[0].players.map((player) =>
+        this.toKeyframe(player),
+      );
+      const keyframes = detectedFrames.slice(1).map((frame) => ({
+        timestamp: frame.timestamp,
+        players: frame.players.map((player) => this.toKeyframe(player)),
+      }));
       return {
         version: '1.0',
         duration: detectedFrames[detectedFrames.length - 1].timestamp,
@@ -142,4 +152,62 @@ export class VideoProcessor extends WorkerHost {
       ],
     };
   }
+
+  /**
+   * Frames are optional JSON. A usable detection list has at least two
+   * samples with numeric positions. Anything else falls back to the scheme
+   * instead of throwing inside the movement engine.
+   */
+  private readDetections(frames: unknown): FrameDetection[] | null {
+    if (!Array.isArray(frames) || frames.length < 2) {
+      return null;
+    }
+
+    const detected: FrameDetection[] = [];
+    for (const frame of frames) {
+      if (!isDetectionFrame(frame)) {
+        return null;
+      }
+      detected.push(frame);
+    }
+    return detected;
+  }
+
+  private toKeyframe(player: DetectedPlayer): PlayerKeyframe {
+    return {
+      playerId: player.playerId,
+      x: player.x,
+      y: player.y,
+      rotation: typeof player.rotation === 'number' ? player.rotation : 0,
+    };
+  }
+}
+
+function isDetectionFrame(value: unknown): value is FrameDetection {
+  if (!value || typeof value !== 'object') {
+    return false;
+  }
+
+  const frame = value as FrameDetection;
+  if (
+    typeof frame.timestamp !== 'number' ||
+    !Number.isFinite(frame.timestamp)
+  ) {
+    return false;
+  }
+  if (!Array.isArray(frame.players)) {
+    return false;
+  }
+
+  return frame.players.every(
+    (player) =>
+      !!player &&
+      typeof player === 'object' &&
+      typeof player.playerId === 'string' &&
+      player.playerId.length > 0 &&
+      typeof player.x === 'number' &&
+      Number.isFinite(player.x) &&
+      typeof player.y === 'number' &&
+      Number.isFinite(player.y),
+  );
 }
