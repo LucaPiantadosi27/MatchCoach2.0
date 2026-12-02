@@ -17,6 +17,7 @@ describe('VideoService', () => {
 
   const mockQueue = {
     add: jest.fn().mockResolvedValue({ id: 'job-1' }),
+    getJob: jest.fn().mockResolvedValue(null),
   };
 
   beforeEach(async () => {
@@ -36,6 +37,8 @@ describe('VideoService', () => {
 
     service = module.get<VideoService>(VideoService);
     jest.clearAllMocks();
+    mockQueue.getJob.mockResolvedValue(null);
+    mockQueue.add.mockResolvedValue({ id: 'job-1' });
   });
 
   it('should create a video', async () => {
@@ -89,5 +92,57 @@ describe('VideoService', () => {
       expect.any(Object),
     );
     expect(result).toEqual({ id: 'job-1' });
+  });
+
+  it('replaces a failed job so the same video can be analyzed again', async () => {
+    const failedJob = {
+      id: 'video-analyze-v1',
+      getState: jest.fn().mockResolvedValue('failed'),
+      remove: jest.fn().mockResolvedValue(undefined),
+    };
+    mockPrisma.video.findUnique.mockResolvedValue({
+      id: 'v1',
+      userId: 'u1',
+      status: 'FAILED',
+    });
+    mockPrisma.video.update.mockResolvedValue({
+      id: 'v1',
+      status: 'PENDING',
+    });
+    mockQueue.getJob.mockResolvedValue(failedJob);
+
+    await service.requestAnalysis('v1', 'u1');
+
+    expect(failedJob.remove).toHaveBeenCalledTimes(1);
+    expect(mockPrisma.video.update).toHaveBeenCalledWith({
+      where: { id: 'v1' },
+      data: { status: 'PENDING' },
+    });
+    expect(mockQueue.add).toHaveBeenCalledWith(
+      'analyze',
+      { videoId: 'v1', userId: 'u1' },
+      expect.objectContaining({ jobId: 'video-analyze-v1' }),
+    );
+  });
+
+  it('does not reset a video whose analysis is still running', async () => {
+    const activeJob = {
+      id: 'video-analyze-v1',
+      getState: jest.fn().mockResolvedValue('active'),
+      remove: jest.fn(),
+    };
+    mockPrisma.video.findUnique.mockResolvedValue({
+      id: 'v1',
+      userId: 'u1',
+      status: 'PROCESSING',
+    });
+    mockQueue.getJob.mockResolvedValue(activeJob);
+
+    const result = await service.requestAnalysis('v1', 'u1');
+
+    expect(result).toBe(activeJob);
+    expect(activeJob.remove).not.toHaveBeenCalled();
+    expect(mockPrisma.video.update).not.toHaveBeenCalled();
+    expect(mockQueue.add).not.toHaveBeenCalled();
   });
 });

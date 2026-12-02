@@ -68,6 +68,19 @@ export class VideoService {
   ): Promise<Job<AnalyzeVideoJobData, unknown>> {
     await this.findOne(videoId, userId);
 
+    const jobId = `video-analyze-${videoId}`;
+    const existing = await this.videoQueue.getJob(jobId);
+    if (existing) {
+      const state = await existing.getState();
+      // BullMQ ignores a new add() when the same jobId is still stored.
+      // A failed attempt would otherwise stay failed while the video is
+      // reset to PENDING and never processed again.
+      if (state !== 'completed' && state !== 'failed' && state !== 'unknown') {
+        return existing;
+      }
+      await existing.remove();
+    }
+
     await this.prisma.video.update({
       where: { id: videoId },
       data: { status: 'PENDING' },
@@ -77,7 +90,7 @@ export class VideoService {
       'analyze',
       { videoId, userId },
       {
-        jobId: `video-analyze-${videoId}`,
+        jobId,
         removeOnComplete: true,
         removeOnFail: false,
       },
