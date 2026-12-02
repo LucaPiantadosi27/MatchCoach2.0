@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -208,11 +209,12 @@ class _TacticalBoardPageState extends ConsumerState<TacticalBoardScreen> {
             tooltip: 'Ripristina posizioni di partenza',
             onPressed: () => _confirmResetPlayers(context),
           ),
-          IconButton(
-            icon: const Icon(Icons.photo_camera_rounded),
-            tooltip: 'Snapshot campo (PNG)',
-            onPressed: () => _captureSnapshot(boardState.name),
-          ),
+          if (kIsWeb)
+            IconButton(
+              icon: const Icon(Icons.photo_camera_rounded),
+              tooltip: 'Snapshot campo (PNG)',
+              onPressed: () => _captureSnapshot(boardState.name),
+            ),
         ];
   }
 
@@ -726,11 +728,12 @@ class _TacticalBoardPageState extends ConsumerState<TacticalBoardScreen> {
                       onPressed: () => _confirmResetPlayers(context),
                       tooltip: 'Ripristina posizioni di partenza',
                     ),
-                    IconButton(
-                      icon: const Icon(Icons.photo_camera_rounded),
-                      onPressed: () => _captureSnapshot(ref.read(boardProvider).name),
-                      tooltip: 'Snapshot campo (PNG)',
-                    ),
+                    if (kIsWeb)
+                      IconButton(
+                        icon: const Icon(Icons.photo_camera_rounded),
+                        onPressed: () => _captureSnapshot(ref.read(boardProvider).name),
+                        tooltip: 'Snapshot campo (PNG)',
+                      ),
                     const SizedBox(width: 8),
                   ],
                 ),
